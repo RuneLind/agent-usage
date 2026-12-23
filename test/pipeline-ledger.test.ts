@@ -2944,6 +2944,7 @@ describe("parseVerifyStatements", () => {
         // ...and predates the v15 injected slot, so it states no I.
         injected: null,
         disposition: "— red→green 7/7 (2 existence) — fixed.".slice(0, 60).toLowerCase(),
+        said: "verify pass (fix round 2): 5 findings, 1 defect — red→green 7/7 (2 existence) — fixed.",
         opensLine: true,
         opensSentence: true,
       },

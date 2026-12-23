@@ -1250,7 +1250,8 @@ A PASS is a verify launch (a `Review target:` block, then the verify template's
 opening or a `fix round N` within 300 characters), or several with one target,
 round and batch within 120 s of the first. It is answerable from the earliest
 `review_run.timestamp` of any member (joined through `agent_links`). A session's
-strongly scoped lines, skips included, are walked in time order:
+strongly scoped lines, skips included unless they state no round, are walked in
+time order:
 
 - A line whose tally agrees with no round of its key opens a round.
 - A line that ties with one opens a new round only when an unanswered pass that
@@ -1258,9 +1259,12 @@ strongly scoped lines, skips included, are walked in time order:
   latest earlier row of its key with the same text. Otherwise it folds.
 - A line that opens a round answers one such pass: first one whose brief states
   the line's batch, then the earliest back.
+- A scoped skip that restates a round-less one adds no round and answers nothing.
 
-The text is the quote from its first `verify pass` on, without emphasis marks,
-backticks, whitespace, case and closing punctuation. So an unchanged retry never
+A bare `#N` takes its repo from the lines up to and including it. The text is
+the statement alone: from its `verify pass` to the next statement or the end of
+the disposition's first sentence, without emphasis marks, backticks, whitespace,
+case and closing punctuation. So an unchanged retry never
 opens a round unless a new matching pass has come back since, new wording always
 answers a waiting pass, and with no waiting pass any wording folds. Weakly
 scoped, unscoped and round-less lines fold as before.
@@ -1268,8 +1272,10 @@ scoped, unscoped and round-less lines fold as before.
 Residuals, not fixed:
 
 - A brief naming several PRs is answered once.
-- Lines that differ only after the 512-byte quote cut read as one text, and one
-  long line cut at two places, because a lead-in moved the cut, reads as two.
+- Lines that differ only after the 512-byte quote cut, or after the
+  disposition's first sentence, read as one text. One long line cut at two
+  places, because a lead-in moved the cut, reads as two, and so does a bare tally
+  repeated with a sentence added right after it.
 - `review_run` keeps an agent's last report, so an agent resumed after its first
   report counts as back later than it was.
 - Per-page passes launched within 120 s on one target are one pass.

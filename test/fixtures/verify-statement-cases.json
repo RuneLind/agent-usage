@@ -1901,5 +1901,704 @@
       }
     ],
     "rounds": 2
+  },
+  {
+    "note": "v43: a sentence before the line that says `verify pass`, then the bare line on a command, with a second pass waiting",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "The verify pass is back. verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "command",
+        "sec": 60,
+        "text": "# verify: verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\ntrue"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: a sentence after the line, then the bare line on a command, with a second pass waiting",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging. Launching the next."
+      },
+      {
+        "channel": "command",
+        "sec": 60,
+        "text": "# verify: verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\ntrue"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: one prose line stating two tied statements, then the same two on two `# verify:` lines, with a third pass waiting",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -600,
+        "back": -15,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page X is clean; verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page Y is clean"
+      },
+      {
+        "channel": "command",
+        "sec": 60,
+        "text": "# verify: verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page X is clean\n# verify: verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page Y is clean\ntrue"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: the two statements in two sentences, then the second alone, with a third pass waiting",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -600,
+        "back": -15,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page X is clean. verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page Y is clean"
+      },
+      {
+        "channel": "command",
+        "sec": 60,
+        "text": "# verify: verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page Y is clean\ntrue"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: a bold line with its full stop inside the emphasis and a sentence after it, then the bare line",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "**verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging.** Launching the next!"
+      },
+      {
+        "channel": "command",
+        "sec": 60,
+        "text": "# verify: verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\ntrue"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: two lines that differ only in the disposition",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — committed, page A"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — committed, page B"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: a full stop that closes the tally is no end: the dispositions after it differ",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected). Red→green 2/2 (1 existence). Committed, page A."
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected). Red→green 2/2 (1 existence). Committed, page B."
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: a full stop inside the scope is no end: the dispositions differ",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: acme/app@release-1.x\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: acme/app@release-1.x\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (acme/app@release-1.x fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page A"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass (acme/app@release-1.x fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page B"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: a dot inside a word is no end: the dispositions differ after it",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — guide.md is clean"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — guide.ts is clean"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: `!` and `?` end the sentence too",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -600,
+        "back": -15,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging! Launching the next."
+      },
+      {
+        "channel": "prose",
+        "sec": 30,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging? Asking first."
+      },
+      {
+        "channel": "command",
+        "sec": 60,
+        "text": "# verify: verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\ntrue"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: one line stating one text twice answers two passes: only earlier lines count as said before",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page X is clean; verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page X is clean"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: a scoped skip that restates a round-less one uses no pass up: two reworded skips still answer the two passes",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -600,
+        "back": -15,
+        "text": "Review target: https://github.com/acme/app/pull/913\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass skipped: docs only"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): docs only"
+      },
+      {
+        "channel": "prose",
+        "sec": 120,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a renamed test"
+      },
+      {
+        "channel": "prose",
+        "sec": 180,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a moved comment"
+      }
+    ],
+    "rounds": 3
+  },
+  {
+    "note": "v43: ...and with both passes answered a third reworded skip folds",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -600,
+        "back": -15,
+        "text": "Review target: https://github.com/acme/app/pull/913\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass skipped: docs only"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): docs only"
+      },
+      {
+        "channel": "prose",
+        "sec": 120,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a renamed test"
+      },
+      {
+        "channel": "prose",
+        "sec": 180,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a moved comment"
+      },
+      {
+        "channel": "prose",
+        "sec": 240,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a typo"
+      }
+    ],
+    "rounds": 3
+  },
+  {
+    "note": "v43: a tied skip that restates a round-less one uses no pass up either",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -600,
+        "back": -15,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): one"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass skipped: docs only"
+      },
+      {
+        "channel": "prose",
+        "sec": 120,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): docs only"
+      },
+      {
+        "channel": "prose",
+        "sec": 180,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a renamed test"
+      },
+      {
+        "channel": "prose",
+        "sec": 240,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a moved comment"
+      }
+    ],
+    "rounds": 4
+  },
+  {
+    "note": "v43: a scoped skip with another reason than the round-less one opens a round and answers a pass",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -600,
+        "back": -15,
+        "text": "Review target: https://github.com/acme/app/pull/913\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass skipped: docs only"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): comments only"
+      },
+      {
+        "channel": "prose",
+        "sec": 120,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a renamed test"
+      },
+      {
+        "channel": "prose",
+        "sec": 180,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a moved comment"
+      }
+    ],
+    "rounds": 3
+  },
+  {
+    "note": "v43: a landed merge between the two skips: the scoped one opens a round and answers a pass",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -600,
+        "back": -15,
+        "text": "Review target: https://github.com/acme/app/pull/913\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass skipped: docs only"
+      },
+      {
+        "channel": "merge",
+        "sec": 30,
+        "text": "# gate: review floor: code-reviewer agent (empirical: bun test) — CI green\ngh pr merge 5 --squash"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): docs only"
+      },
+      {
+        "channel": "prose",
+        "sec": 120,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a renamed test"
+      },
+      {
+        "channel": "prose",
+        "sec": 180,
+        "text": "verify pass skipped (https://github.com/acme/app/pull/912 fix round 1, 1 items): a moved comment"
+      }
+    ],
+    "rounds": 3
+  },
+  {
+    "note": "v43: a scoped skip that states no round number is a round-less skip and uses no pass up",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round): skipped — docs only"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page X is clean"
+      },
+      {
+        "channel": "prose",
+        "sec": 120,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page Y is clean"
+      }
+    ],
+    "rounds": 3
+  },
+  {
+    "note": "v43: two bare `#912` lines before any line names a repo answer a pass in each, and a later URL line folds",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/lib/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (#912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page X is clean"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass (#912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page Y is clean"
+      },
+      {
+        "channel": "prose",
+        "sec": 120,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page X is clean"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: ...the two bare lines alone",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/lib/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (#912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page X is clean"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass (#912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page Y is clean"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: a bare line takes the one repo named up to it, though a later line names a second",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": -400,
+        "back": -10,
+        "text": "Review target: https://github.com/acme/app/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -200,
+        "back": -5,
+        "text": "Review target: https://github.com/acme/lib/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": -900,
+        "back": -20,
+        "text": "Review target: https://github.com/acme/lib/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 0,
+        "text": "verify pass (https://github.com/acme/app/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page X is clean"
+      },
+      {
+        "channel": "prose",
+        "sec": 60,
+        "text": "verify pass (#912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — page Y is clean"
+      },
+      {
+        "channel": "prose",
+        "sec": 120,
+        "text": "verify pass (https://github.com/acme/lib/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — X"
+      },
+      {
+        "channel": "prose",
+        "sec": 180,
+        "text": "verify pass (https://github.com/acme/lib/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — Y"
+      }
+    ],
+    "rounds": 4
   }
 ]

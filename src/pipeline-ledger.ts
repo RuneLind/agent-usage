@@ -4258,6 +4258,8 @@ export interface VerifyStatement {
   injected: number | null;
   /** The first 60 characters of what follows the counts, folded for the key. */
   disposition: string;
+  /** The quote's own text of this statement, uncut by the 60: `verifyStatedEnd` says where it ends. */
+  said: string;
   /**
    * The disposition states `page correction` (v37, round-17 D2): a one-page
    * correction sweep, whose K counts claims with no cap. Present only when true,
@@ -4515,6 +4517,11 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
   // ...but an EMPTY reason is read to the line's end, as the extractor reads
   // it, whatever statement follows on that line (fix round 1 batch 2).
   const lineOf = (i: number) => quote.slice(raw[i]!.index + raw[i]![0].length);
+  // `rest` ends where the statement's reach does, so its start is known from its length.
+  const saidOf = (from: number, i: number, rest: string) => {
+    const end = starts[i + 1] ?? quote.length;
+    return quote.slice(starts[from], end - rest.length + verifyStatedEnd(rest));
+  };
   // Is the `verify pass skipped` statement at `i` refused: a promise or an
   // empty reason? The template guard below asks the same question.
   const skipRefused = (i: number): boolean =>
@@ -4558,6 +4565,7 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
         inertFixes: null,
         injected: null,
         disposition: foldDisposition(rest),
+        said: saidOf(carried ? i - 1 : i, i, rest),
         opensLine: carried ? VERIFY_OPENS_LINE_RE.test(quote.slice(0, raw[i - 1]!.index)) : opensLine,
         opensSentence: carried
           ? VERIFY_OPENS_LINE_RE.test(quote.slice(0, raw[i - 1]!.index)) ||
@@ -4615,6 +4623,7 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
           inertFixes: null,
           injected: null,
           disposition: foldDisposition(reason),
+          said: saidOf(i, i, reason),
           opensLine,
           opensSentence,
         });
@@ -4653,6 +4662,7 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
     // all-zero tally followed by nothing but its red→green clause qualifies; a
     // pass with a disposition of its own and a skip after it are two rounds.
     const next = raw[i + 1];
+    const stating = inert ? afterDefects.slice(inert[0].length) : afterDefects;
     if (
       next?.[5] &&
       // ...and a REFUSED skip after it is no skip (fix round 1 batch 2): the
@@ -4660,7 +4670,7 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
       !skipRefused(i + 1) &&
       findings === 0 &&
       (defects === null || defects === 0) &&
-      VERIFY_TEMPLATE_FILLER_RE.test(inert ? afterDefects.slice(inert[0].length) : afterDefects)
+      VERIFY_TEMPLATE_FILLER_RE.test(stating)
     ) {
       carried = { round, scope, batch, items };
       continue;
@@ -4675,7 +4685,8 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
       defects,
       inertFixes: inert ? Number(inert[1]) : null,
       injected,
-      disposition: foldDisposition(inert ? afterDefects.slice(inert[0].length) : afterDefects),
+      disposition: foldDisposition(stating),
+      said: saidOf(i, i, stating),
       ...(VERIFY_PAGE_CORRECTION_RE.test(afterDefects.split("\n", 1)[0]!) ? { pageCorrection: true as const } : {}),
       opensLine,
       opensSentence,
@@ -4684,6 +4695,17 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
   return out;
 }
 
+/**
+ * Where a statement ends in the text after its counts (or after its `skipped:`):
+ * at the first `.`, `!` or `?` followed by whitespace, emphasis marks allowed
+ * between, once the disposition has begun. A `red→green Y/Z`, a bracket right
+ * after it and a stop that closes the tally come before that: `… red→green
+ * 2/2. Disposition: merging. Next` ends after `merging`.
+ */
+const verifyStatedEnd = (rest: string): number =>
+  /^(?:[^a-z0-9]*red[ \t]*(?:→|->|-to-|to)[ \t]*green[ \t:]*\d{1,4}[ \t]*\/[ \t]*\d{1,4}(?:[ \t]*\([^()\n]*\))?)?[^\p{L}\p{N}]*.*?(?=[.!?][*_`]*\s|$)/isu.exec(
+    rest,
+  )![0].length;
 
 /**
  * `page correction` as a disposition: a slot of its own, after a dash or the
@@ -4801,24 +4823,7 @@ export function normalizeVerifyScope(scope: string | null): string {
 export function verifyRoundScopes(
   verifyEvents: readonly Pick<LedgerVerifyEvent, "sessionId" | "quote">[],
   parsed: readonly (readonly Pick<VerifyStatement, "scope">[])[] = verifyEvents.map((e) => parseVerifyStatements(e.quote)),
-  reposOf = verifyScopeRepos(verifyEvents, parsed),
 ): (sid: string | null, st: Pick<VerifyStatement, "scope">) => string {
-  return (sid, st) =>
-    strongVerifyScope(st.scope)
-      .split(",")
-      .map((part) => {
-        const m = /^([^#,]*)#(\d+)$/.exec(part);
-        return m && reposOf(sid, m[2]!).size <= 1 ? `#${m[2]}` : part;
-      })
-      .join(",");
-}
-
-/** The repos a session's verify lines name for a PR number, by their last path segment. */
-function verifyScopeRepos(
-  verifyEvents: readonly Pick<LedgerVerifyEvent, "sessionId" | "quote">[],
-  parsed: readonly (readonly Pick<VerifyStatement, "scope">[])[],
-): (sid: string | null, pr: string) => ReadonlySet<string> {
-  const none: ReadonlySet<string> = new Set();
   const repos = new Map<string, Set<string>>();
   verifyEvents.forEach((e, i) => {
     for (const st of parsed[i]!)
@@ -4830,7 +4835,14 @@ function verifyScopeRepos(
         }
       }
   });
-  return (sid, pr) => repos.get(`${sid ?? ""}\x1f${pr}`) ?? none;
+  return (sid, st) =>
+    strongVerifyScope(st.scope)
+      .split(",")
+      .map((part) => {
+        const m = /^([^#,]*)#(\d+)$/.exec(part);
+        return m && (repos.get(`${sid ?? ""}\x1f${m[2]}`)?.size ?? 0) <= 1 ? `#${m[2]}` : part;
+      })
+      .join(",");
 }
 
 /**
@@ -4989,6 +5001,27 @@ export function dedupVerifyStatements(
    */
   reading: VerifyReading = readVerifyLines(verifyEvents),
 ): { statements: number; rounds: VerifyStatement[] } {
+  return foldVerifyRounds(verifyEvents, reading.parsed, merges, (e, k) => !!reading.separate.get(e)?.has(k));
+}
+
+/** A merge as `foldVerifyRounds` reads it. */
+type VerifyBoundary = Pick<PipelineMerge, "sessionId" | "timestamp"> & Partial<Pick<PipelineMerge, "state">>;
+
+/**
+ * The fold `dedupVerifyStatements` documents, and the walk
+ * `separateVerifyLines` decides in, so both agree on which lines open a round.
+ * `apart` is asked of each strongly scoped statement (`k` its index in the
+ * row), tied with a round of its key or not; a tied one it accepts is a round
+ * of its own. `opened` hears of each such statement that added a round, which
+ * one restating a round-less skip does not.
+ */
+function foldVerifyRounds(
+  verifyEvents: readonly LedgerVerifyEvent[],
+  parsedRows: VerifyReading["parsed"],
+  merges: readonly VerifyBoundary[],
+  apart: (e: LedgerVerifyEvent, k: number, key: string, tied: boolean) => boolean,
+  opened: () => void = () => {},
+): { statements: number; rounds: VerifyStatement[] } {
   const boundaries = new Map<string, string[]>();
   for (const m of merges) {
     if (!m.sessionId || m.state === "merge-unconfirmed") continue;
@@ -5000,7 +5033,7 @@ export function dedupVerifyStatements(
   const all: Round[] = [];
   const byKey = new Map<string, Round>();
   const lastLoose = new Map<string, Round>();
-  const parsed = verifyEvents.map((e) => reading.parsed.get(e)!);
+  const parsed = verifyEvents.map((e) => parsedRows.get(e)!);
   const scopeOf = verifyRoundScopes(verifyEvents, parsed);
   const keyOf = (sid: string | null, st: VerifyStatement) => verifyStatementKey(sid, st, scopeOf(sid, st));
   const scopedRounds = new Map<string, Round[]>();
@@ -5051,14 +5084,14 @@ export function dedupVerifyStatements(
     // ONE BLOCK = the rows of one message: same session, same timestamp.
     const head = verifyEvents[i]!;
     const block: VerifyStatement[] = [];
-    const apart = new Set<VerifyStatement>();
+    const rowOf = new Map<VerifyStatement, [LedgerVerifyEvent, number]>();
     for (; i < verifyEvents.length; i++) {
       const e = verifyEvents[i]!;
       if (e.sessionId !== head.sessionId || (e.timestamp ?? null) !== (head.timestamp ?? null)) break;
       // PER STATEMENT, not per row: a recap line restates several rounds and
       // each one is a round — see `parseVerifyStatements`.
       block.push(...parsed[i]!);
-      for (const k of reading.separate.get(e) ?? []) apart.add(parsed[i]![k]!);
+      parsed[i]!.forEach((st, k) => rowOf.set(st, [e, k]));
     }
     const sid = head.sessionId ?? "";
     const at = head.timestamp ?? null;
@@ -5092,10 +5125,12 @@ export function dedupVerifyStatements(
         // its rounds folds into the latest such unless it answers a pass of
         // its own (v43), and any other tally is another round, merge or none.
         const rounds = scopedRounds.get(key) ?? [];
-        const same = apart.has(st) ? undefined : rounds.findLast((r) => restatesVerifyTally(r.tally, st));
-        if (same) fold(same, st, at, true);
+        const same = rounds.findLast((r) => restatesVerifyTally(r.tally, st));
+        if (!apart(...rowOf.get(st)!, key, !!same) && same) fold(same, st, at, true);
         else {
-          const r = restatesLoose(head.sessionId, st, at) ?? add(st, at);
+          const loose = restatesLoose(head.sessionId, st, at);
+          const r = loose ?? add(st, at);
+          if (!loose) opened();
           scopedRounds.set(key, [...rounds, r]);
           byKey.set(key, r);
         }
@@ -5265,10 +5300,12 @@ export interface VerifyReading {
 export function readVerifyLines(
   verifyEvents: readonly LedgerVerifyEvent[],
   launches: readonly VerifyLaunchRow[] = [],
+  /** The merges the dedup is given: they decide which scoped skip restates a round-less one. */
+  merges: readonly VerifyBoundary[] = [],
 ): VerifyReading {
   const parsed = new Map(verifyEvents.map((e) => [e, parseVerifyStatements(e.quote)]));
   const read = verifyLaunchesOf(launches);
-  return { parsed, launches: read, separate: separateVerifyLines(verifyEvents, parsed, read) };
+  return { parsed, launches: read, separate: separateVerifyLines(verifyEvents, parsed, read, merges) };
 }
 
 /**
@@ -5284,11 +5321,14 @@ export function readVerifyLines(
  *
  * A pass MATCHES a line when `verifyPairing` says `match`, `verifyLaunchReads`
  * holds, and the two name no different repos. The line's repo is the one it
- * writes, else the only one the session's lines name for that PR number, else
- * none, and none (on either side) refuses nothing.
+ * writes, else the only one the session's walked lines up to and including it
+ * name for that PR number, else none, and none (on either side) refuses
+ * nothing. A later line never changes it.
  *
  * THE WALK takes a session's strongly scoped statements in time order, skips
- * included; at one time, in stored order. A line's TEXT is `verifyLineText`.
+ * included but for a skip that states no round; at one time, in stored order.
+ * It runs inside the dedup's own fold (`foldVerifyRounds`). A line's TEXT is
+ * `verifyLineText`.
  *
  * 1. A line whose tally agrees with no round of its key opens a round.
  * 2. A line that states a round number and whose tally agrees with a round of
@@ -5296,6 +5336,8 @@ export function readVerifyLines(
  *    same text, folded rows included (none: minus infinity). The line opens a
  *    new round if and only if an unanswered matching pass became answerable
  *    strictly after T and strictly before the line. Otherwise it folds.
+ *    Under 1 and 2 alike, a skip the fold reads as an earlier round-less skip
+ *    restated (same reason, no merge between) adds no round and answers nothing.
  * 3. A line that opens a round answers one unanswered matching pass answerable
  *    strictly before it (under 2, one of those that let it open): first a pass
  *    whose brief states the line's batch, then the earliest answerable. With
@@ -5308,8 +5350,10 @@ export function readVerifyLines(
  * one key can open two rounds, since "earlier" in T is an earlier row.
  *
  * Residuals: a brief naming several PRs is answered once. Lines that differ
- * only after the 512-byte quote cut read as one text, and one long line cut at
- * two places (a lead-in moves the cut) as two. `review_run` keeps an agent's
+ * only after the 512-byte quote cut, or after the first sentence of their
+ * disposition, read as one text. One long line cut at two places (a lead-in
+ * moves the cut), and one with a sentence added right after a bare tally, read
+ * as two. `review_run` keeps an agent's
  * last report, so an agent resumed after its first counts as back later than
  * it was. Per-page passes launched within `VERIFY_FANOUT_MS` on one target are
  * one pass. A verify brief the extractor stores no `review-launch` row for (a
@@ -5319,6 +5363,7 @@ function separateVerifyLines(
   verifyEvents: readonly LedgerVerifyEvent[],
   parsed: VerifyReading["parsed"],
   launches: readonly VerifyLaunch[],
+  merges: readonly VerifyBoundary[],
 ): Map<LedgerVerifyEvent, Set<number>> {
   const out = new Map<LedgerVerifyEvent, Set<number>>();
   // Each session's unanswered passes, earliest hand-back first.
@@ -5331,61 +5376,55 @@ function separateVerifyLines(
   }
   for (const passes of unanswered.values()) passes.sort((a, b) => a.back - b.back);
   // A session with no such pass has no separate line.
-  const rows = verifyEvents.filter((e) => !!e.timestamp && unanswered.has(e.sessionId ?? ""));
-  const statements = rows.map((e) => parsed.get(e)!);
-  const reposOf = verifyScopeRepos(rows, statements);
-  const scopeOf = verifyRoundScopes(rows, statements, reposOf);
-  const lines = rows
-    .map((e, i) => ({ e, at: Date.parse(e.timestamp!), sts: statements[i]! }))
-    .sort((a, b) => a.at - b.at);
-  const rounds = new Map<string, VerifyTally[]>();
-  const lastSaid = new Map<string, number>();
-  for (const { e, at, sts } of lines) {
-    const passes = unanswered.get(e.sessionId ?? "")!;
-    const text = verifyLineText(e.quote);
-    const repoOf = (written: string, pr: string): string => {
-      const named = reposOf(e.sessionId, pr);
-      return written || (named.size === 1 ? [...named][0]! : "");
+  const time = (e: LedgerVerifyEvent) => (e.timestamp ? Date.parse(e.timestamp) : 0);
+  const rows = verifyEvents.filter((e) => unanswered.has(e.sessionId ?? "")).sort((a, b) => time(a) - time(b));
+  const repos = new Map<string, Set<string>>();
+  // Per key and text: the row that last stated it, its time, and the time before that row.
+  const lastSaid = new Map<string, { row: LedgerVerifyEvent; at: number; before: number }>();
+  let passes: { launch: VerifyLaunch; back: number }[] = [];
+  let answers: (typeof passes)[number] | undefined;
+  const apart = (e: LedgerVerifyEvent, k: number, key: string, tied: boolean): boolean => {
+    const st = parsed.get(e)![k]!;
+    const at = time(e);
+    const named = (pr: string) => {
+      const id = `${e.sessionId ?? ""}\x1f${pr}`;
+      if (!repos.has(id)) repos.set(id, new Set());
+      return repos.get(id)!;
     };
-    const said: string[] = [];
-    sts.forEach((st, k) => {
-      const scope = scopeOf(e.sessionId, st);
-      if (scope === "") return;
-      const key = verifyStatementKey(e.sessionId, st, scope);
-      const saying = `${key}\x1f${text}`;
-      said.push(saying);
-      let waiting = passes.filter(
-        (p) => p.back < at && verifyLaunchReads(p.launch, st) && verifyPairing(p.launch, st, repoOf) === "match",
-      );
-      const tallies = rounds.get(key) ?? [];
-      const same = tallies.findLastIndex((t) => restatesVerifyTally(t, st));
-      if (same >= 0) {
-        const since = lastSaid.get(saying) ?? -Infinity;
-        waiting = st.round === null ? [] : waiting.filter((p) => p.back > since);
-        if (!waiting.length) {
-          tallies[same] = keepVerifyTally(tallies[same]!, st);
-          return;
-        }
-        out.set(e, (out.get(e) ?? new Set()).add(k));
-      }
-      rounds.set(key, [...tallies, verifyTallyOf(st)]);
-      const answers = waiting.find((p) => verifyLaunchStatesBatch(p.launch, st)) ?? waiting[0];
-      if (answers) passes.splice(passes.indexOf(answers), 1);
-    });
-    for (const saying of said) lastSaid.set(saying, at);
-  }
+    for (const [, repo, pr] of normalizeVerifyScope(st.scope).matchAll(/([^#,]+)#(\d+)/g)) named(pr!).add(repo!);
+    const repoOf = (written: string, pr: string) => written || (named(pr).size === 1 ? [...named(pr)][0]! : "");
+    const saying = `${key}\x1f${verifyLineText(st)}`;
+    const last = lastSaid.get(saying);
+    const since = (last?.row === e ? last.before : last?.at) ?? -Infinity;
+    lastSaid.set(saying, { row: e, at, before: since });
+    passes = unanswered.get(e.sessionId ?? "")!;
+    let waiting = passes.filter(
+      (p) => p.back < at && verifyLaunchReads(p.launch, st) && verifyPairing(p.launch, st, repoOf) === "match",
+    );
+    if (tied) waiting = st.round === null ? [] : waiting.filter((p) => p.back > since);
+    answers = waiting.find((p) => verifyLaunchStatesBatch(p.launch, st)) ?? waiting[0];
+    if (!tied || !answers) return false;
+    out.set(e, (out.get(e) ?? new Set()).add(k));
+    return true;
+  };
+  foldVerifyRounds(rows, parsed, merges, apart, () => {
+    if (answers) passes.splice(passes.indexOf(answers), 1);
+  });
   return out;
 }
 
 /**
- * A stored line as `separateVerifyLines` compares it: without `*`, `_`,
- * backticks and whitespace, lowercased, from its first `verify pass` on, and
- * without every trailing character that is no letter or digit.
+ * A statement's TEXT, as `separateVerifyLines` compares it: `said`, which runs
+ * from the statement's `verify pass` to the next statement or the end of its
+ * sentence (`verifyStatedEnd`), whichever comes first; without `*`, `_`,
+ * backticks and whitespace, lowercased, and without every trailing character
+ * that is no letter or digit.
  */
-const verifyLineText = (quote: string): string => {
-  const bare = quote.replace(/[*_`\s]/g, "").toLowerCase();
-  return bare.slice(Math.max(0, bare.indexOf("verifypass"))).replace(/[^\p{L}\p{N}]+$/u, "");
-};
+const verifyLineText = (st: VerifyStatement): string =>
+  st.said
+    .replace(/[*_`\s]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+$/u, "");
 
 /**
  * A skip's REASON: its disposition up to the first emphasis mark, dash,
@@ -7622,7 +7661,7 @@ export function buildPipelineLedger(input: LedgerInput): PipelineLedger {
   const verifyLaunchRows = [...input.reviews, ...(input.verifyLaunches ?? [])];
   // Parsed once for the silences and the counts, over every loaded row (v43):
   // a pass a line before the window answered stays answered in the window.
-  const verifyReading = readVerifyLines(input.verifyEvents ?? [], verifyLaunchRows);
+  const verifyReading = readVerifyLines(input.verifyEvents ?? [], verifyLaunchRows, out);
   const silences = silenceFlags(
     out,
     verifyLaunchRows,
@@ -8622,7 +8661,7 @@ export function silenceFlags(
   verifyEvents: readonly LedgerVerifyEvent[],
   fixLoopEvents: readonly LedgerFixLoopEvent[],
   /** `verifyEvents` and `reviews` as read; the ledger passes the one its dedup reads (v43). */
-  reading: VerifyReading = readVerifyLines(verifyEvents, reviews),
+  reading: VerifyReading = readVerifyLines(verifyEvents, reviews, merges),
 ): SilenceFlag[] {
   const out: SilenceFlag[] = [];
   const raw = reading.launches.filter((l) => l.templated);
