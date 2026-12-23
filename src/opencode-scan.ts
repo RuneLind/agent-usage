@@ -98,6 +98,8 @@ const lastPass = new WeakMap<SqliteStore, Map<string, PassMemory>>();
  * The `-shm` header (both 48-byte copies), or "absent". SQLite writes a commit's
  * frames, may fsync, and only then shows them to readers by rewriting this; a
  * `stat` of the `-wal` alone can therefore be newer than what a read returns.
+ * KNOWN LIMIT: a writer killed between the two leaves a commit that only the next
+ * open of the database shows, so it waits for opencode's next start or ours.
  * Closing the descriptor drops this process's POSIX locks on the file, which is
  * safe because every opencode handle here is opened and closed synchronously.
  */
