@@ -26,8 +26,8 @@ on:
 permissions:
   contents: read
 
-# macOS minutes bill at 10x, and a branch that is pushed three times in a minute
-# would otherwise pay for three full runs of which only the last is read.
+# A branch pushed three times in a minute would otherwise queue three runs for
+# scarce macOS runners, of which only the last is read.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -37,10 +37,10 @@ jobs:
     name: typecheck + test
     runs-on: macos-latest
     # The default job timeout is 360 minutes. A wedged `bun test` (these suites
-    # spawn servers and sleep) would burn six hours of 10x-billed runner before
+    # spawn servers and sleep) would hold a macOS runner for six hours before
     # anyone noticed; this job ran 73-105 s over the 31 green runs created on
     # 2026-09-05 (read 2026-09-06, command in the header above), so the
-    # 15-minute bound is still an order of magnitude of headroom.
+    # 15-minute bound leaves several times that as headroom.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4

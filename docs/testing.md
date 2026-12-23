@@ -91,7 +91,8 @@ check that a remaining test fails.
 > **26 `ci-paused` markers across 7 sessions have been minted since that first
 > real run — 18 of them, in 3 sessions, in this repo**, the most recent on
 > 2026-09-05. Running `make test` and `make lint` locally on the commit being
-> merged is still worth doing — it is what the two jobs run — but it is no longer
+> merged is still worth doing — it is what the two jobs run, bar the desktop
+> build and tests — but it is no longer
 > the *only* gate, and saying it is puts a false compliance fact in the ledger.
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request,
@@ -100,8 +101,8 @@ Linux equivalent, and `scripts/reap-sessions.sh` reads `stat -f %m` and `ps -o
 lstart=` (BSD spellings GNU coreutils rejects) from tests that spawn the real
 script. Job 2, `shellcheck + plutil`, runs shellcheck alone on **`ubuntu-latest`**,
 so a run waits for one macOS runner, not two; `main` requires both checks by
-name, which is why the name still says plutil. The `bun test` step is
-**63-88 s** on the runner. (A range, a DATE and the command that produced it, rather
+name, which is why the name still says plutil. The `bun test` step read
+**63-88 s** on the runner on 2026-09-06. (A range, a DATE and the command that produced it, rather
 than samples: the five individual values this sentence used to name were one
 afternoon's five most recent runs, and they do not reproduce. Reading taken
 **2026-09-06** over the CI runs *created* on 2026-09-05 — **34 runs, 31
