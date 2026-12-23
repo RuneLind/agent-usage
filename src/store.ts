@@ -2269,6 +2269,14 @@ export const notHookRefused = (alias: string): string =>
                   AND ${alias}.tool_use_id <> '' AND h.session_id IS ${alias}.session_id)`;
 
 /**
+ * The review launches whose brief can be a verify pass: a superset of the two
+ * openings `readVerifyLines` applies. The evidence-session read and the launch
+ * read both use it, so a session with such a launch in the window is read whole.
+ */
+const maybeVerifyBrief = (alias: string): string =>
+  `${alias}.kind = 'review-launch' AND (${alias}.quote LIKE '%verif%' OR ${alias}.quote LIKE '%fix%round%')`;
+
+/**
  * How long that checkpoint waits for other readers, in ms.
  *
  * NAMED rather than inline because a test has to be able to say what the close
@@ -6579,9 +6587,8 @@ export class SqliteStore
         ...sessionIds,
         ...base.reviews.map((r) => r.sessionId).filter((x): x is string => !!x),
         ...sessionsOf(
-          `SELECT DISTINCT session_id AS s FROM pipeline_event
-            WHERE kind = 'review-launch' AND session_id IS NOT NULL AND timestamp >= ?1 AND timestamp < ?2
-              AND quote LIKE '%verif%'`,
+          `SELECT DISTINCT session_id AS s FROM pipeline_event p
+            WHERE ${maybeVerifyBrief("p")} AND session_id IS NOT NULL AND timestamp >= ?1 AND timestamp < ?2`,
           winFrom,
           winTo,
         ),
@@ -6619,7 +6626,6 @@ export class SqliteStore
       )
       .all(winFrom, winTo) as LedgerRecheckEvent[];
     // ...and the verify-brief launches (v31) — see `LedgerInput.verifyLaunches`.
-    // Prefiltered on the words; `readVerifyLines` applies the openings itself.
     const verifyLaunches = this.db
       .query(
         `SELECT p.tool_use_id AS toolUseId, p.session_id AS sessionId, p.timestamp, p.quote,
@@ -6627,7 +6633,7 @@ export class SqliteStore
            FROM pipeline_event p
            LEFT JOIN agent_links l ON l.tool_use_id = p.tool_use_id
            LEFT JOIN review_run r ON r.agent_id = l.agent_id
-          WHERE p.kind = 'review-launch' AND ${scoped("p")} AND (p.quote LIKE '%verif%' OR p.quote LIKE '%fix%round%')
+          WHERE ${maybeVerifyBrief("p")} AND ${scoped("p")}
             AND ${notHookRefused("p")}
           ORDER BY p.timestamp, p.seq, p.rowid`,
       )

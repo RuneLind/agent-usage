@@ -5197,7 +5197,9 @@ function verifyLaunchesOf(reviews: readonly VerifyLaunchRow[]): VerifyLaunch[] {
     const branches = new Set<string>();
     for (const ref of block.refs) {
       const pr = /([\w.-]*)(?:\/pull\/|#)(\d{1,6})\b/.exec(ref);
-      if (pr) prs.set(Number(pr[2]), (prs.get(Number(pr[2])) ?? new Set()).add(pr[1]!.toLowerCase()));
+      // `PR#912` names no repo, as in `normalizeVerifyScope`.
+      const repo = pr?.[1]!.toLowerCase().replace(/^pr$/, "") ?? "";
+      if (pr) prs.set(Number(pr[2]), (prs.get(Number(pr[2])) ?? new Set()).add(repo));
       else if (ref.includes("@")) branches.add(ref.toLowerCase());
     }
     out.push({

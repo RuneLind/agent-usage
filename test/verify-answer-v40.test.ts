@@ -74,7 +74,7 @@ const resultOf = (id: string, content: string, isError: boolean, sec: number) =>
   message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] },
 });
 /** Ingest entries into a fresh store and read the ledger's input and ledger back. */
-const ledgerOf = (entries: object[], handBacks: { id: string; at: string | null }[] = []) => {
+const ledgerOf = (entries: object[], handBacks: { id: string; at: string | null }[] = [], sinceIso = "2026-12-01T08:00:00.000Z") => {
   const state = newPipelineScanState();
   const store = new SqliteStore(join(dir, `v40-${Math.random()}.db`), { host: "h" });
   try {
@@ -87,7 +87,7 @@ const ledgerOf = (entries: object[], handBacks: { id: string; at: string | null 
         verdictQuote: "Verdict: 0 findings", source: "handback", markersVersion: PIPELINE_MARKERS_VERSION, parentAgentId: null, isFork: false,
       });
     }
-    const input = store.pipelineLedgerInput("2026-12-01T08:00:00.000Z");
+    const input = store.pipelineLedgerInput(sinceIso);
     return { input, ledger: buildPipelineLedger(input) };
   } finally {
     store.close();
@@ -347,5 +347,22 @@ describe("the Bash channel and separate lines (v43)", () => {
       }).compliance.verifyRounds;
     expect(rounds(at(-10))).toBe(2);
     expect(rounds(at(600))).toBe(1);
+  });
+
+  test("a session whose briefs never say `verify` is read whole for a window too", () => {
+    const DAY = 86_400;
+    const check = (id: string, sec: number) => ({
+      ...entry(launch("code-reviewer", `Review target: ${URL}\n\nRe-check the fix diff of fix round 1 on this PR.`).map((b) => ({ ...b, id }))),
+      uuid: `u-${id}`,
+      timestamp: at(sec),
+    });
+    const entries = [
+      check("a", 0), check("b", 300), check("c", 2 * DAY + 100),
+      bash("v1", `# verify: ${LINE}\ntrue`, 2 * DAY + 200), bash("v2", `# verify: ${reworded}\ntrue`, 2 * DAY + 210),
+    ];
+    const backs = [{ id: "a", at: at(100) }, { id: "b", at: at(400) }, { id: "c", at: at(2 * DAY + 4000) }];
+    const rounds = (sinceIso: string) => ledgerOf(entries, backs, sinceIso).ledger.compliance.verifyRounds;
+    expect(rounds(at(-10))).toBe(2);
+    expect(rounds(at(2 * DAY))).toBe(2);
   });
 });
