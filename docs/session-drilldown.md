@@ -612,6 +612,7 @@ nothing about the browser code knows there are two sources.
 | `step-start` / `step-finish` | nothing. They are API-turn boundaries; two blank rows is not a feed. `AgentStep.outTok` / `costUSD` are left unset with them, because no client renders those fields — the sheet's cost comes off the timeline span |
 | `patch`, `compaction`, `file` | nothing to render as a step |
 | a **child** session's parts | nothing, in the main loop. An opencode subagent is a separate `session` row, so `part.session_id = <root>` is this schema's spelling of `agent_id IS NULL`. Its *dollars* still reach the session — the ingest files a child's rows under the root — so a delegated run shows up in the prompt's `agentsUSD` / `agentRuns` while its steps stay out of the main-loop feed |
+| a **fork's** copies of another session's messages | nothing: prompts, steps, tools, files and the handoff are the fork's own turns, as a Claude fork's replayed parent lines are left out. A copy is a message created before its session ([the ingest's rule](./ingest.md#fork-copies)); its usage row is not stored, so its prompt would read $0.00. The original session shows the turn. Copied parts cost nothing against the budget below, and are still fetched |
 
 **A merge row can disagree with `/api/pipeline` (markers v35, ruling E5).**
 The merge rows a session shows come from `/api/merges`, which answers by the

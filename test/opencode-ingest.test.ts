@@ -391,7 +391,7 @@ describe("opencode reader", () => {
     // Row 18 is the only fixture row where the two disagree; everywhere else they
     // are equal, so this preference is otherwise unobservable.
     const m = byId(read().rows);
-    expect(m.get(ID.blobTimeWins)!.timestamp).toBe(new Date(1788163000000).toISOString());
+    expect(m.get(ID.blobTimeWins)!.timestamp).toBe(new Date(1788163096000).toISOString());
     expect(m.get(ID.blobTimeWins)!.timestamp).not.toBe(new Date(1788163096950).toISOString());
   });
 
@@ -414,20 +414,20 @@ describe("opencode reader", () => {
   });
 
   test("reasoning is added only when tokens.total is a number", () => {
-    const blob = (tokens: Record<string, unknown>) => ({ ...assistantBlob(1788163000000), tokens });
+    const blob = (tokens: Record<string, unknown>) => ({ ...assistantBlob(1788163096000), tokens });
     // Current shape: `total` = input + output + reasoning + cache, so reasoning
     // is disjoint from output.
     insertMessage({
       id: "msg_fixtureXXreasoningwithtotal",
-      timeCreated: 1788163000000,
-      timeUpdated: 1788163000000,
+      timeCreated: 1788163096000,
+      timeUpdated: 1788163096000,
       data: blob({ total: 150, input: 10, output: 100, reasoning: 40, cache: { read: 0, write: 0 } }),
     });
     // Older AI-SDK shape, no `total`: reasoning is already inside output.
     insertMessage({
       id: "msg_fixtureXXreasoningnototalxx",
-      timeCreated: 1788163000000,
-      timeUpdated: 1788163000000,
+      timeCreated: 1788163096000,
+      timeUpdated: 1788163096000,
       data: blob({ input: 10, output: 100, reasoning: 40, cache: { read: 0, write: 0 } }),
     });
     // A non-numeric `total` is not the current shape either, and a numeric
@@ -440,8 +440,8 @@ describe("opencode reader", () => {
     for (const [id, total] of shapes) {
       insertMessage({
         id,
-        timeCreated: 1788163000000,
-        timeUpdated: 1788163000000,
+        timeCreated: 1788163096000,
+        timeUpdated: 1788163096000,
         data: blob({ total, input: 10, output: 100, reasoning: 40, cache: { read: 0, write: 0 } }),
       });
     }

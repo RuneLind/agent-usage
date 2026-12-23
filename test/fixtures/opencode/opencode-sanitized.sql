@@ -207,7 +207,7 @@ INSERT INTO `message` (`id`, `session_id`, `time_created`, `time_updated`, `data
 --      reader prefers is unobservable; here the blob must win.
 INSERT INTO `message` (`id`, `session_id`, `time_created`, `time_updated`, `data`) VALUES
   ('msg_fixture18blobtimewinsxxxxx', 'ses_fixturerootmainxxxxxxxxxxx', 1788163096950, 1788163096950,
-   '{"role":"assistant","modelID":"gpt-5.2-codex","providerID":"openai","mode":"build","path":{"cwd":"/repo/example","root":"/repo/example"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1788163000000,"completed":1788163096950}}');
+   '{"role":"assistant","modelID":"gpt-5.2-codex","providerID":"openai","mode":"build","path":{"cwd":"/repo/example","root":"/repo/example"},"cost":0,"tokens":{"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}},"time":{"created":1788163096000,"completed":1788163096950}}');
 
 -- 14 — the watermark TIE: exactly row 08's `time_updated`. A strict `>` cursor
 --      seeded from the previous pass's MAX drops any such row written after

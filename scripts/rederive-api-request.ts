@@ -332,7 +332,7 @@ export function serveRunning(dbPath: string, port: number): string[] {
 
 export type ServeCheck = (dbPath: string, port: number) => string[];
 
-function refuseIfServeUp(check: ServeCheck, dbPath: string, port: number, when: string): void {
+export function refuseIfServeUp(check: ServeCheck, dbPath: string, port: number, when: string): void {
   const why = check(dbPath, port);
   if (!why.length) return;
   throw new Error(
