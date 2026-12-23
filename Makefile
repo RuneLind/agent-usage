@@ -223,7 +223,7 @@ SMOKE_URL := http://127.0.0.1:8787/api/summary
 # path/to/Makefile lint` keeps the CALLER's working directory, and a
 # cwd-relative wildcard there expands to nothing — which does not fail, it runs
 # shellcheck with zero file arguments (a usage dump and exit 3) and never
-# reaches the plutil step below.
+# reaches the plist half.
 SHELL_SRC := $(filter-out $(REPO)/scripts/live-attach.sh,$(wildcard $(REPO)/scripts/*.sh $(REPO)/deploy/*.sh $(REPO)/desktop/*.sh $(REPO)/desktop/macos/*.sh $(REPO)/desktop/gnome/*.sh))
 
 .DEFAULT_GOAL := help
@@ -294,9 +294,11 @@ test: typecheck ## Type-check, then run the test suite
 check-markers: ## Check the mandated gate anchors + counts still match test/fixtures/gate-shapes.json
 	$(BUN) run $(REPO)/scripts/check-markers-source.ts
 
-# CI's job 2, and the local read of the same answer — ONE spelling of the file
-# set (SHELL_SRC above), called from both, so a script added later cannot be
-# linted in one place and not the other.
+# Two halves, because CI runs them in two jobs: `lint-shell` on Ubuntu,
+# `lint-plist` on macOS (plutil is an Apple tool). `lint` runs both; a third
+# half would need its own CI step. ONE spelling of the file set (SHELL_SRC
+# above), called from both, so a script added later cannot be linted in one
+# place and not the other.
 #
 # shellcheck is not installed on either host, so this fetches it through bunx
 # when it has to. The npm package version is PINNED because it decides which
@@ -306,7 +308,7 @@ check-markers: ## Check the mandated gate anchors + counts still match test/fixt
 #
 # The fetch is retried ONCE, which is enough for a laptop's flaky minute and is
 # NOT enough for CI: that fetch pulls the binary ANONYMOUSLY from GitHub
-# releases, and the macOS runner fleet's shared egress IP is rate-limited there
+# releases, and a hosted runner's shared egress IP is rate-limited there
 # — 11 of 13 CI failures in the four days to 2026-08-04 were this one 403, and
 # none was ever a real finding (#83). So CI no longer takes this path at all: it
 # installs the pinned binary itself with an authenticated download and puts it
@@ -333,7 +335,10 @@ SHELLCHECK_PKG := shellcheck@4.1.0
 SHELLCHECK_BIN := 0.11.0
 
 .PHONY: lint
-lint: ## Shellcheck scripts/ + deploy/ and plutil-lint deploy/ (as CI does)
+lint: lint-shell lint-plist ## Shellcheck scripts/ + deploy/ and plutil-lint deploy/ (as CI does)
+
+.PHONY: lint-shell
+lint-shell: ## The shellcheck half of `lint`
 	@sc="$$(command -v shellcheck || true)"; \
 	if [ -z "$$sc" ] && command -v bunx >/dev/null 2>&1; then \
 		for attempt in 1 2; do \
@@ -354,6 +359,9 @@ lint: ## Shellcheck scripts/ + deploy/ and plutil-lint deploy/ (as CI does)
 		else echo "  (no bunx on PATH at all)" >&2; fi; \
 		exit 1; \
 	else echo "lint: WARNING — no shellcheck and none fetchable; skipping it (CI enforces it). \`brew install shellcheck\` to check here."; fi
+
+.PHONY: lint-plist
+lint-plist: ## The plutil half of `lint`
 	@if command -v plutil >/dev/null 2>&1; then plutil -lint $(REPO)/deploy/*.plist; \
 	elif [ "$(LINT_STRICT)" = "1" ]; then \
 		echo "lint: no plutil and LINT_STRICT=1 — the plists went unchecked." >&2; exit 1; \

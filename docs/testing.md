@@ -14,7 +14,7 @@ retained prose to be an explicit sanitized placeholder.
 ```bash
 make test      # type-check, then run the suite
 bun test       # the suite alone
-make lint      # shellcheck scripts/ + deploy/, plutil -lint deploy/ — CI's job 2
+make lint      # shellcheck scripts/ + deploy/, plutil -lint deploy/
 ```
 
 `make test` depends on `make typecheck`, which runs `bun install
@@ -91,17 +91,17 @@ check that a remaining test fails.
 > **26 `ci-paused` markers across 7 sessions have been minted since that first
 > real run — 18 of them, in 3 sessions, in this repo**, the most recent on
 > 2026-09-05. Running `make test` and `make lint` locally on the commit being
-> merged is still worth doing — it is the same two jobs — but it is no longer
+> merged is still worth doing — it is what the two jobs run — but it is no longer
 > the *only* gate, and saying it is puts a false compliance fact in the ledger.
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request,
-on **`macos-latest`** — this repo is macOS-*coupled*, not merely
-macOS-developed. `plutil` has no Linux equivalent, and `scripts/reap-sessions.sh`
-reads `stat -f %m` and `ps -o lstart=` (BSD spellings GNU coreutils rejects)
-from tests that spawn the real script. A Linux runner would not be a cheaper
-version of this job, it would be a green one that proves less; the `bun test`
-step is **63-88 s** on the runner, so the macOS minute multiplier costs nothing
-worth optimising. (A range, a DATE and the command that produced it, rather
+as two jobs. Job 1, `typecheck + test`, needs **`macos-latest`**: `plutil` has no
+Linux equivalent, and `scripts/reap-sessions.sh` reads `stat -f %m` and `ps -o
+lstart=` (BSD spellings GNU coreutils rejects) from tests that spawn the real
+script. Job 2, `shellcheck + plutil`, runs shellcheck alone on **`ubuntu-latest`**,
+so a run waits for one macOS runner, not two; `main` requires both checks by
+name, which is why the name still says plutil. The `bun test` step is
+**63-88 s** on the runner. (A range, a DATE and the command that produced it, rather
 than samples: the five individual values this sentence used to name were one
 afternoon's five most recent runs, and they do not reproduce. Reading taken
 **2026-09-06** over the CI runs *created* on 2026-09-05 — **34 runs, 31
@@ -125,10 +125,11 @@ date and the command are the claim, and the numbers are only what they read on
 that date.) Both jobs
 carry a 15-minute timeout (the default is 360) and the workflow cancels
 superseded runs on the same ref. Job 1 is `bun install --frozen-lockfile` → a
-`jq` assertion → `tsc --noEmit` → `bun test`; the assertion is there because the
+`jq` assertion → `make lint-plist LINT_STRICT=1` → `tsc --noEmit` → the desktop
+build and tests → `bun test`; the assertion is there because the
 capture-script suites spawn the real scripts, which exit 0 *in silence* without
 jq, so their happy paths would pass on a bodyless POST. Job 2 is a single
-**`make lint LINT_STRICT=1`**.
+**`make lint-shell LINT_STRICT=1`**.
 
 `scripts/live-attach.sh` is the one file excluded from shellcheck: it is
 `#!/bin/zsh`, which shellcheck refuses outright with SC1071 (an error, not a
@@ -138,8 +139,8 @@ finding) rather than checking. That exclusion, and the file set it applies to
 anchored on `$(REPO)`, so `make -f /path/to/Makefile lint` from another
 directory checks the same files instead of silently checking none.
 
-`make lint` therefore *is* job 2, run locally. shellcheck is not installed on
-either host, so the target fetches it through `bunx` — pinned to
+`make lint` runs both halves locally. shellcheck is not installed on
+either host, so `lint-shell` fetches it through `bunx` — pinned to
 `shellcheck@4.1.0` (binary 0.11.0), so local and CI agree on what a finding is.
 That fetch is retried once, and when even the retry fails (offline) the target
 warns and carries on: right on a laptop, wrong in CI, where `LINT_STRICT=1`
@@ -147,21 +148,21 @@ turns that skip into an error — printing what the fetch actually said — and 
 workflow sets it.
 
 **CI does not take that path.** The `bunx` fetch pulls the binary
-*anonymously* from GitHub releases, over an egress IP shared with the whole
-macOS runner fleet and routinely rate-limited there: 11 of this repo's 13 CI
+*anonymously* from GitHub releases, over a runner's shared egress
+IP, routinely rate-limited there: 11 of this repo's 13 CI
 failures in the four days to 2026-08-04 were that one `403 rate limit
 exceeded`, on diffs that were fine, and the lint has never yet been red for an
 actual finding ([#83](https://github.com/RuneLind/claude-usage/issues/83)). So
 the workflow installs the pinned binary itself first, with an authenticated
 `gh release download` — the limit that bites is the anonymous one — and
-`make lint` then finds it via `command -v shellcheck` and never reaches `bunx`.
+`make lint-shell` then finds it via `command -v shellcheck` and never reaches `bunx`.
 The `bunx` branch remains the *local* path, for laptops, which have no token.
 
 The version the workflow installs is read out of the Makefile
 (`make -s print-shellcheck-bin`) rather than spelled again in the workflow.
 That still leaves two numbers that have to agree — the npm package and the
 binary it fetches are versioned separately upstream, so no single value can
-express both — and `make lint` therefore **asserts** it: whichever shellcheck
+express both — and `make lint-shell` therefore **asserts** it: whichever shellcheck
 it ended up with must report `SHELLCHECK_BIN`, or it says so and, under
 `LINT_STRICT=1`, refuses. That is what catches a `SHELLCHECK_PKG` bump that
 forgot to bump `SHELLCHECK_BIN`, and a `brew install shellcheck` on a laptop

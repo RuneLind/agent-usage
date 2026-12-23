@@ -70,11 +70,11 @@ worth being precise about what is covered:
 | `make lint`'s `plutil` half | yes | skipped, with a note (`LINT_STRICT=1` refuses) |
 | The `sync` CLI verb itself | yes | yes (portable — it shells out to `rsync`) |
 | The **sync / push / reap jobs** (the three non-serve plists, installed by hand) | yes | **no** — macOS-only by choice, no unit counterpart |
-| CI | every push | **none** |
+| CI | every push | shellcheck only |
 
-Two caveats that matter more than the table. **CI is macOS-only and there is no
-Linux runner**, so the systemd arm is not continuously tested — `plutil` has no
-Linux equivalent and `reap-sessions.sh` uses BSD `stat -f` and `ps -o lstart=`.
+Two caveats that matter more than the table. **CI runs the test suite on macOS
+only**, so the systemd arm is not continuously tested — `reap-sessions.sh` uses
+BSD `stat -f` and `ps -o lstart=`.
 What stands in for CI is `test/deploy-units.test.ts`, and it is worth being
 exact about what that does: it reads the unit **template** as text and compares
 it to the plist, so it catches drift between the two spellings and a missing
