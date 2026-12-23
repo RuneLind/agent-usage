@@ -35,6 +35,7 @@ import {
   sanitizeProse,
   SENTENCE_MAX_CHARS,
 } from "./agent-prose";
+import { hostAllowed, originAllowed } from "./hostcheck";
 import { clampInt, json, positiveIntParam, readBoundedJson } from "./http";
 import { promptTokens } from "./prompt-tokens";
 import {
@@ -392,8 +393,7 @@ export function seriesBucketMinutes(windowMinutes: number): number {
  * emitted, not skipped), so the column count is materialised and serialised
  * whatever the data looks like. A whitelist of bucket VALUES would still admit
  * `?window=525600&bucket=2` — 262,800 empty columns off one unauthenticated
- * request, on an endpoint the dashboard serves on `0.0.0.0` by default
- * (`DEFAULT_HOST` in main.ts). So the span is capped first (the override is
+ * request. So the span is capped first (the override is
  * only ever needed for the reset-window charts, all of which are ≤7 d), and the
  * resulting COLUMN COUNT is capped after that — the quantity that actually
  * costs memory and bytes. 1000 leaves comfortable room above the widest real
@@ -873,8 +873,19 @@ function allowHeader(entry: RouteEntry): string {
   return methods.join(", ");
 }
 
+/** The 403 for a request the host check turns away, or null to go on. */
+function refuse(req: Request, allowedHosts?: readonly string[]): Response | null {
+  const host = req.headers.get("host");
+  const error = !hostAllowed(host, allowedHosts)
+    ? "host not allowed; a dotted name needs an entry in config.allowedHosts"
+    : req.method === "POST" && !originAllowed(req.headers.get("origin"), host)
+      ? "cross-origin POST refused"
+      : null;
+  return error === null ? null : json({ error }, 403);
+}
+
 /**
- * Look one request up in the table and run it.
+ * Look one request up in the table and run it, once `refuse` lets it in.
  *
  * THE 405. A known path asked with the wrong verb used to fall through the
  * if-chain to the not-found line, which told a client the route does not exist.
@@ -897,7 +908,11 @@ function allowHeader(entry: RouteEntry): string {
 export async function handleRequest(
   req: Request,
   table: RouteTable,
+  allowedHosts?: readonly string[],
 ): Promise<Response> {
+  // Before `new URL`, which throws on the relative `req.url` of a Host-less request.
+  const refused = refuse(req, allowedHosts);
+  if (refused) return refused;
   // Parsed ONCE — the pathname and the query come off the same object, as they
   // did in the `handle` preamble. `/api/live` is polled every 10 s per open
   // browser, so a second parse here is a second parse on the hot path.

@@ -1703,7 +1703,7 @@ export interface TimelineSpan {
    * plain subagent and for the main-loop span.
    *
    * Deliberately the ONLY thing published from the resolved source file — the
-   * path itself stays store-internal (the API binds to 0.0.0.0 unauthenticated,
+   * path itself stays store-internal (the API is unauthenticated,
    * and filesystem layout is not the client's business).
    */
   workflowId: string | null;

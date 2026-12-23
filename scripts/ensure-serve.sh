@@ -138,8 +138,8 @@ for _h in "${_hosts[@]}"; do
   [ "$_h" = "*" ] && _h="0.0.0.0"
   BIND_HOST="${BIND_HOST:+$BIND_HOST,}$_h"
 done
-# UNSET MEANS LOOPBACK — the default this script hands `serve` rather than the
-# one `serve` would pick for itself. Every other way to start an unattended
+# UNSET MEANS LOOPBACK, passed explicitly although it is now `serve`'s own
+# default too. Every other way to start an unattended
 # dashboard already resolves to 127.0.0.1: `make install-serve` renders it into
 # the LaunchAgent and the systemd unit, and `make run` binds `$SERVE_HOST`,
 # which defaults the same way (#151). This path did not, and it is the one that

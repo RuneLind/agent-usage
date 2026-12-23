@@ -88,6 +88,12 @@ cp claude-usage.example.json claude-usage.json
   unknown provider, a non-array or hiding `claude` is a config error, and
   every verb that reads the config refuses it, `ingest` and `push` included. See
   [the provider switch](./dashboard.md#the-provider-switch).
+- `allowedHosts` (optional, default none) — dotted host names the dashboard
+  answers under, e.g. `["example-mini.tailnet0000.ts.net"]` if you open it by
+  its Tailscale name or through `tailscale serve`. IP addresses and names with
+  no dot need no entry; any other name gets a 403. Exact names only: a scheme, a
+  port or a wildcard is a config error. See
+  [the host check](./dashboard.md#the-host-check).
 - `fableWeeklyBudgetUSD` (optional) — calibration for the **estimated Fable
   weekly gauge** (see [rate limits](./rate-limits.md#the-separate-fable-weekly-limit)): `$` at Anthropic's 100%. Omit to hide that gauge.
 - `fableWeeklyOffsetUSD` (optional) — two-point calibration offset: `$` our model
