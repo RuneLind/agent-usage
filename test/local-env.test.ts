@@ -574,7 +574,7 @@ describe("topology values live in deploy/local.env, never as defaults", () => {
 
   test("no tracked source spells a path, a rendered name, or a foreign artifact `agent-usage`", () => {
     const r = Bun.spawnSync(["git", "grep", "-n", "-F", "-e", "agent-usage",
-      "--", ":(exclude)test/local-env.test.ts"], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
+      "--", ":(exclude)test/local-env.test.ts"], { cwd: ROOT, env: { ...process.env }, stdout: "pipe", stderr: "pipe" });
     // rc 0 (found) or 1 (none); anything else is git refusing the command, which
     // would otherwise read as a clean tree.
     expect([0, 1], `git grep failed: ${r.stderr.toString()}`).toContain(r.exitCode);
@@ -921,7 +921,7 @@ describe("hand-installed plists: rendered everywhere they are installed from", (
 
   test("no tracked line copies or fetches a hand-installed plist's template", () => {
     const r = Bun.spawnSync(["git", "grep", "-n", "-F", "-e", "com.rune.agent-usage-",
-      "--", ":(exclude)test/local-env.test.ts"], { cwd: ROOT, stdout: "pipe", stderr: "pipe" });
+      "--", ":(exclude)test/local-env.test.ts"], { cwd: ROOT, env: { ...process.env }, stdout: "pipe", stderr: "pipe" });
     expect([0, 1], `git grep failed: ${r.stderr.toString()}`).toContain(r.exitCode);
     const lines = r.stdout.toString().split("\n").filter(Boolean);
     // The control: the plists' own headers and the installer carry a RENDERED

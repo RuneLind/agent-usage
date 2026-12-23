@@ -2418,7 +2418,9 @@ D5), before anything is opened or deleted, and names which condition fired:
   first; a serve that still cannot write it refuses to start. A pidfile whose
   pid is dead or started after the file was written (a reused pid) is stale
   and ignored; the command line (`main.ts serve`) is checked only when either
-  start time is unknown. This is not ensure-serve.sh's own `ensure-serve.pid`,
+  start time is unknown. The next serve on that database removes the files
+  whose pid is gone (`sweepDeadPidfiles`), never another host's or another
+  database's. This is not ensure-serve.sh's own `ensure-serve.pid`,
   which is that script's spawn lock.
 - **port** — the target is the DB a serve under the same config opens, and
   `127.0.0.1:<port>` accepts a connection or the probe does not refuse within

@@ -234,6 +234,17 @@ describe("confirm-export: the mini half", () => {
     expect(ghNotAllowedReason("acme/x", undefined, undefined)).toBeNull();
   });
 
+  test("ghNotAllowedReason: an export covers its owner for 24 h, then only the allowlist denies", () => {
+    const generatedAt = "2026-10-03T10:00:00Z";
+    const idx = { bySlug: new Map(), exports: [{ host: "macpro", generatedAt, owners: ["example-org"] }], errors: [] };
+    const reason = (ageMs: number, ghOwners?: string[]) =>
+      ghNotAllowedReason("example-org/meadow-web", idx, ghOwners, Date.parse(generatedAt) + ageMs);
+    const DAY = 24 * 3_600_000;
+    expect(reason(DAY)).toMatch(/confirmed by macpro's remote export/);
+    expect(reason(DAY + 1)).toBeNull();
+    expect(reason(DAY + 1, ["RuneLind"])).toMatch(/not in ghConfirmOwners/);
+  });
+
   test("the refresher confirms no-checkout repos from the export, asks gh nothing for example-org, and is idempotent", async () => {
     const dir = scratch();
     const store = new SqliteStore(join(dir, "u.db"), { host: "mini" });

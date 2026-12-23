@@ -364,5 +364,17 @@
     "text": "Split check: 2 PRs / ~3h — continuing because <reason>",
     "split": false,
     "note": "Q2: a template as the line's last word"
+  },
+  {
+    "channel": "gate",
+    "text": "# gate: campaign gate PR 2/3: reviewed by code-reviewer — not _a_ new_ split check: 2 PRs / ~1h",
+    "split": false,
+    "note": "review 6: underscores around and inside the two words after a negator"
+  },
+  {
+    "channel": "gate",
+    "text": "# gate: campaign gate PR 2/3: reviewed by code-reviewer — not a_ b_ c_ split check: 2 PRs / ~1h",
+    "split": true,
+    "note": "review 6: three words after the negator, each ending in an underscore"
   }
 ]
