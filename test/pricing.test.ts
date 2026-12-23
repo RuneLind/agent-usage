@@ -58,6 +58,13 @@ describe("a version the table does not list is unknown, not the older model's pr
     "claude-sonnet-5-7",
     "claude-haiku-5-5-1",
     "gpt-6-astra-2", // the rule is not specific to Claude
+    // Any non-digit ends a version, not only `-` and `[`.
+    "claude-opus-5-7@20261220", // Google Cloud's id form
+    "claude-opus-5-6@20261220", // unknown although `claude-opus-5-6` is listed
+    "claude-opus-5-7:free",
+    "claude-opus-5-7_1",
+    "claude-opus-5-7a",
+    "claude-opus-5-10@20261220",
   ]) {
     test(id, () => expect(priceForModel(id)).toBeNull());
   }
@@ -112,6 +119,12 @@ describe("every id shape and family in use keeps its price", () => {
     "claude-opus-4-8-fast": [5, 25, 0.5],
     "claude-opus-5": [5, 25, 0.5],
     "claude-opus-5[1m]": [5, 25, 0.5],
+    "claude-opus-5-20261220": [5, 25, 0.5],
+    "claude-opus-5-2026-12-20": [5, 25, 0.5],
+    "claude-opus-5-fast": [5, 25, 0.5],
+    "claude-opus-5-latest": [5, 25, 0.5],
+    "claude-opus-5-preview": [5, 25, 0.5],
+    "claude-opus-5-100": [5, 25, 0.5], // three digits are not read as a version
     "claude-opus-5-5": [4, 20, 0.2],
     "claude-sonnet-4-20250514": [3, 15, 0.3],
     "claude-sonnet-4-5-20250929": [3, 15, 0.3],

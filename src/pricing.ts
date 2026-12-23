@@ -109,8 +109,8 @@ export const CACHE_WRITE_1H_MULTIPLIER = 2.0;
 /** Sentinel model id used to bucket tokens whose model has no known price. */
 export const UNKNOWN_MODEL = "<unknown>";
 
-/** `-` and one or two digits as a whole segment; a date has more digits. */
-const NEXT_VERSION = /^-\d{1,2}(?:$|[-[])/;
+/** `-` and one or two digits, then the end or any non-digit; a date has more digits. */
+const NEXT_VERSION = /^-\d{1,2}(?!\d)/;
 
 /**
  * Resolve a raw model id to a price. Tries an exact match first, then the
