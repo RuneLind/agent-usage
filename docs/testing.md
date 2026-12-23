@@ -17,6 +17,11 @@ bun test       # the suite alone
 make lint      # shellcheck scripts/ + deploy/, plutil -lint deploy/ — CI's job 2
 ```
 
+`test/preload.ts` runs before every test file (`bunfig.toml`). It points
+`CLAUDE_USAGE_CONFIG` at a path that does not exist and turns off git's global
+and system config, so a test does not read this machine's setup. A child process
+sees that only when the test passes it `env: { ...process.env }`.
+
 `make test` depends on `make typecheck`, which runs `bun install
 --frozen-lockfile` and then the **pinned** `tsc --noEmit` from `node_modules`
 over `src/` and `test/`. `bun test` transpiles without checking types, so
