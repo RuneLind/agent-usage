@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { copyFileSync, mkdtempSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  closeSync, copyFileSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync, writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OPENCODE_TOUCHES_SQL } from "../src/opencode-ingest";
@@ -199,6 +201,38 @@ describe("a changed file is read again", () => {
     }
   });
 
+  test("a commit in the -wal that readers see only after the usage read", () => {
+    const live = new Database(ocPath);
+    const header = () => readFileSync(`${ocPath}-shm`).subarray(0, 96);
+    const publish = (h: Uint8Array) => {
+      const fd = openSync(`${ocPath}-shm`, "r+");
+      writeSync(fd, h, 0, h.length, 0);
+      closeSync(fd);
+    };
+    try {
+      live.exec("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;");
+      message(live, "msg_2");
+      const old = header();
+      message(live, "msg_3");
+      const committed = header();
+      // SQLite's own state while it fsyncs the -wal: frames written, not yet published.
+      publish(old);
+      const s = store();
+      onStatement = (sql) => {
+        if (sql === OPENCODE_TOUCHES_SQL) publish(committed);
+      };
+      const wal = statSync(`${ocPath}-wal`, { bigint: true });
+      expect(pass(s)).toMatchObject({ added: 2, skipped: null, unchanged: false });
+      expect(warned).toEqual([]);
+      onStatement = () => {};
+      expect(statSync(`${ocPath}-wal`, { bigint: true }).mtimeNs).toBe(wal.mtimeNs);
+      expect(pass(s)).toMatchObject({ added: 1, unchanged: false });
+      expect(pass(s).unchanged).toBe(true);
+    } finally {
+      live.close();
+    }
+  });
+
   test("one replaced DURING the read is read by the next pass", () => {
     const next = join(dir, "next.db");
     source(next, ["msg_1", "msg_2"]);
@@ -237,6 +271,58 @@ describe("an incomplete pass is not remembered", () => {
     });
   }
 
+  test("a failed read of the store's known repos, which costs only the pipeline rows", () => {
+    const s = store();
+    const keys = spyOn(s, "knownRepoKeys").mockImplementation(() => {
+      throw new Error("database is locked");
+    });
+    expect(pass(s)).toMatchObject({ added: 1, titles: 1, pipeline: 0, skipped: null, unchanged: false });
+    expect(warned).toEqual(["[opencode] pipeline read failed (usage rows are unaffected): database is locked"]);
+    expect(s.opencodeWatermark(ocPath)).toBe(T0);
+    keys.mockRestore();
+    expect(pass(s).unchanged).toBe(false);
+    expect(pass(s).unchanged).toBe(true);
+  });
+
+  test("a known-repos read that fails and succeeds when asked again", () => {
+    const s = store();
+    const keys = spyOn(s, "knownRepoKeys");
+    // Twice: the second pass must not match the first on "both unknown".
+    for (let i = 0; i < 2; i++) {
+      keys.mockImplementationOnce(() => {
+        throw new Error("database is locked");
+      });
+      expect(pass(s)).toMatchObject({ read: 1, skipped: null, unchanged: false });
+      expect(warned).toEqual([]);
+    }
+    keys.mockRestore();
+  });
+
+  test("a skipped pass says it is not unchanged", () => {
+    const s = store();
+    const missing = pass(s, {}, join(dir, "none.db"));
+    expect(missing.skipped).toContain("no opencode database");
+    expect(missing.unchanged).toBe(false);
+    onStatement = () => {
+      throw new Error("disk I/O error");
+    };
+    const failed = pass(s);
+    expect(failed.skipped).toContain("disk I/O error");
+    expect(failed.unchanged).toBe(false);
+  });
+
+  test("files whose identity cannot be told never match", () => {
+    symlinkSync(`${ocPath}-wal`, `${ocPath}-wal`); // stat fails with ELOOP, not "absent"
+    const s = store();
+    for (let i = 0; i < 2; i++) expect(pass(s)).toMatchObject({ read: 1, skipped: null, unchanged: false });
+  });
+
+  test("nor does one whose -shm cannot be read", () => {
+    mkdirSync(`${ocPath}-shm`);
+    const s = store();
+    for (let i = 0; i < 2; i++) expect(pass(s)).toMatchObject({ read: 1, skipped: null, unchanged: false });
+  });
+
   test("and it forgets the complete pass before it", () => {
     const s = caughtUp();
     onStatement = () => {
@@ -255,6 +341,18 @@ describe("the pass's other inputs", () => {
     const third = store("third.db");
     third.setOpencodeWatermark(ocPath, first.opencodeWatermark(ocPath)!);
     expect(pass(third)).toMatchObject({ added: 1, unchanged: false });
+  });
+
+  test("two databases on one store are remembered separately", () => {
+    const s = caughtUp();
+    const other = join(dir, "other.db");
+    source(other, ["msg_9"]);
+    expect(pass(s, {}, other)).toMatchObject({ added: 1, unchanged: false });
+    expect(pass(s).unchanged).toBe(true);
+    expect(pass(s, {}, other).unchanged).toBe(true);
+    append("msg_2");
+    expect(pass(s, {}, other).unchanged).toBe(true);
+    expect(pass(s)).toMatchObject({ added: 1, unchanged: false });
   });
 
   test("a lost or moved watermark, and one a v1-only reader stored", () => {

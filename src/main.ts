@@ -1170,7 +1170,8 @@ export function makeIngestLogger(
     // opencode rows landing while the Claude push is broken must not read as a
     // healthy Claude ingest.
     // Pipeline OFFERS ride along on a line that prints, but never make one
-    // print: the overlap window re-offers them on every caught-up tick.
+    // print: the overlap window re-offers them on every tick that reads the
+    // database, whether or not they are new.
     const opencode =
       counts.opencodeSkipped !== null
         ? `, opencode SKIPPED (${counts.opencodeSkipped})`

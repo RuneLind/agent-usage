@@ -303,7 +303,8 @@ still admits only the configured labels on any run that carries a config.
   spend is filed under its root, so it is not a session on this dashboard.
   `created_at` is written once and never rewritten.
 
-  **Read unconditionally, every pass, decoupled from the row watermark.** A
+  **Read whole on every pass that opens the database, decoupled from the row
+  watermark** (an [unchanged database](#the-opencode-write-pass) is not opened). A
   title edit does not bump `message.time_updated`, so the cursor cannot see one:
   titles scoped to the rows a pass emitted would make "latest wins" mean "latest
   wins inside the one-hour overlap window", and a session retitled after its
@@ -361,10 +362,14 @@ still admits only the configured labels on any run that carries a config.
   actively writing.
 - **An unchanged database is not opened.** After a pass whose usage, file-touch
   and pipeline reads all succeeded, the process remembers the size, mtime and
-  inode of the file and its `-wal`, plus the host, the repo-key inputs and the
-  stored watermark. While they all match, a pass returns `unchanged` (not
+  inode of the file and its `-wal`, the header of its `-shm`, plus the host, the
+  repo-key inputs and the stored watermark. The `-shm` header is what SQLite
+  rewrites to show a commit to readers, after the `-wal` already has its final
+  size and mtime. While they all match, a pass returns `unchanged` (not
   `skipped`), logs no warning, and a tick line that prints anyway carries
-  `, opencode unchanged`. The first pass after a start always reads.
+  `, opencode unchanged`. The first pass after a start always reads. After a
+  failed file-touch or pipeline read the next pass reads again, from the advanced
+  watermark minus the one-hour overlap; older rows it missed need the backfill.
 - **The counters are per provider.** `ingest`/`sync` print `Claude message rows`
   and `opencode message rows` separately, and always print an opencode line —
   `no database configured` and `SKIPPED — <reason>` included, because "not
@@ -1090,7 +1095,9 @@ tree, three runs each interleaved: median **1,151 / 1,222 ms** before and
 **1,318 / 1,300 ms** after — **~+120 ms per 200 files cold**, and that is the
 worst case, because the production tick reads only appended bytes. The opencode
 half's per-tick cost is measured separately against the live 30,652-part
-database, because it is paid on EVERY tick whether or not anything changed:
+database, because every tick that opens the database pays it, however few rows
+are new (at the time that was every tick; an unchanged database is now not
+opened):
 **1.4 ms** for a caught-up window (against 8.2 ms for the usage read at the same
 watermark), and 322 ms for a full read. Before the windowed join it was
 **59.9 ms** caught-up — the plan was `SCAN p` with the window applied after the

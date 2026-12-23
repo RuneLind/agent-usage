@@ -486,8 +486,9 @@ export interface IngestCounts {
   opencodeSkipped: string | null;
   /**
    * Pipeline-ledger rows the opencode pass OFFERED (`OpencodeIngestResult.
-   * pipeline`) — routinely non-zero on a caught-up pass, because the overlap
-   * window re-offers rows the store already holds.
+   * pipeline`) — routinely non-zero on a caught-up pass that reads, because the
+   * overlap window re-offers rows the store already holds. 0 when the database
+   * was unchanged and not read.
    */
   opencodePipeline: number;
   /**

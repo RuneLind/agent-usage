@@ -20,7 +20,7 @@
 // because it must not be able to take the Claude ingest down with it.
 
 
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { capSessionTitle, SESSION_TITLE_MAX } from "./parse";
 import {
   OPENCODE_PROVIDER,
@@ -95,19 +95,37 @@ interface PassMemory {
 const lastPass = new WeakMap<SqliteStore, Map<string, PassMemory>>();
 
 /**
- * Identity of the database and its `-wal` (where a live opencode's commits land
- * first), or null when it cannot be told, which never matches. SQLite puts the
- * `-wal` beside the symlink's TARGET, hence `realpathSync`.
+ * The `-shm` header (both 48-byte copies), or "absent". SQLite writes a commit's
+ * frames, may fsync, and only then shows them to readers by rewriting this; a
+ * `stat` of the `-wal` alone can therefore be newer than what a read returns.
+ * Closing the descriptor drops this process's POSIX locks on the file, which is
+ * safe because every opencode handle here is opened and closed synchronously.
+ */
+function shmHeader(path: string): string {
+  if (!statSync(path, { throwIfNoEntry: false })) return "absent";
+  const fd = openSync(path, "r");
+  try {
+    const header = Buffer.alloc(96);
+    return header.toString("hex", 0, readSync(fd, header, 0, header.length, 0));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Identity of the database, its `-wal` (where a live opencode's commits land
+ * first) and the commit readers see, or null when it cannot be told, which never
+ * matches. SQLite puts the sidecars beside the symlink's TARGET, hence
+ * `realpathSync`.
  */
 function filesSignature(dbPath: string): string | null {
   try {
     const real = realpathSync(dbPath);
-    return [real, `${real}-wal`]
-      .map((p) => {
-        const st = statSync(p, { bigint: true, throwIfNoEntry: false });
-        return st ? `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}` : "absent";
-      })
-      .join("|");
+    const stats = [real, `${real}-wal`].map((p) => {
+      const st = statSync(p, { bigint: true, throwIfNoEntry: false });
+      return st ? `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}` : "absent";
+    });
+    return [...stats, shmHeader(`${real}-shm`)].join("|");
   } catch {
     return null;
   }
@@ -201,10 +219,15 @@ export function ingestOpencode(
 
   const state = store.opencodeIngestState(dbPath);
   const since = state?.watermark ?? null;
-  const knownRepoKeys = store.knownRepoKeys();
+  let knownRepoKeys: ReturnType<SqliteStore["knownRepoKeys"]> | null = null;
+  try {
+    knownRepoKeys = store.knownRepoKeys();
+  } catch {
+    // Only the pipeline read needs them: it asks again, and reports the failure.
+  }
   // BEFORE the reads: a file replaced during them then differs next pass.
   const files = filesSignature(dbPath);
-  const known = JSON.stringify([...new Set([...(opts.knownRepos ?? []), ...knownRepoKeys])].sort());
+  const known = knownRepoKeys && JSON.stringify([...new Set([...(opts.knownRepos ?? []), ...knownRepoKeys])].sort());
   let passes = lastPass.get(store);
   if (!passes) lastPass.set(store, (passes = new Map()));
   const last = passes.get(dbPath);
@@ -329,7 +352,7 @@ export function ingestOpencode(
       ...v2,
       ...(opts.isProjectRoot ? { isProjectRoot: opts.isProjectRoot } : {}),
       ...(opts.repoKeyOf ? { repoKeyOf: opts.repoKeyOf } : {}),
-      isKnownRepo: opencodeKnownRepoTest(opts.knownRepos, knownRepoKeys),
+      isKnownRepo: opencodeKnownRepoTest(opts.knownRepos, knownRepoKeys ?? store.knownRepoKeys()),
     });
   } catch (err) {
     const reason = (err instanceof Error ? err.message : String(err)) || "unknown error";
@@ -339,8 +362,9 @@ export function ingestOpencode(
 
   // LAST, and only on a pass that got this far — see `setOpencodeWatermark`.
   store.setOpencodeWatermark(dbPath, result.watermark);
-  // A soft-failed read is retried next pass, so it leaves nothing remembered.
-  if (files !== null && touchesRead && pipelineRead) {
+  // After a soft failure the next pass reads again, but only from the watermark
+  // just stored minus the one-hour overlap: older missed rows need the backfill.
+  if (files !== null && known !== null && touchesRead && pipelineRead) {
     passes.set(dbPath, {
       files,
       host: opts.host,
