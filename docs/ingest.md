@@ -130,8 +130,9 @@ vendor's ids.
 **When a new version turns up**, the overview shows a warning above the tabs:
 `⚠ Unknown-model bucket: … unpriced tokens (claude-opus-5-7). These are counted
 at $0 — add pricing to include them.` Model lists mark it `(unpriced)`, and
-`bun run src/main.ts report` prints it under "Unknown-model buckets". The
-warning covers the provider the overview is showing. The tokens of an unknown model are counted in
+`bun run src/main.ts report` prints it under "Unknown-model buckets". The report
+covers Claude models only, and the warning only the provider the overview is
+showing, so a new opencode model is seen with opencode selected there. The tokens of an unknown model are counted in
 full, but every dollar figure that includes it is too low until it has a price:
 sessions, projects, plans, the week and month totals, the Fable gauge and the
 opencode budget. Those figures carry no mark of their own, so the warning on the
@@ -139,19 +140,25 @@ overview is the one to watch for. To add the model:
 
 1. Look the model up on [Anthropic's pricing
    page](https://platform.claude.com/docs/en/about-claude/pricing), footnotes
-   included.
+   included. A new Fable version is the exception: the Fable gauge's budget is in
+   Fable 5 dollars, so price it by what the quota charges, as the comment on
+   `claude-fable-5-2` in `src/pricing.ts` does, not at list price.
 2. Add a key to `PRICING` in `src/pricing.ts` with the dashes the id uses. Set
    `cacheRead` when the page's cache-hit price is not 0.1× the input price.
 3. Raise `PRICE_REV` in `src/metrics.ts`: the new price changes rows already
-   ingested ([why](./otel-grafana.md#the-dashboards-own-metrics)).
+   ingested ([why](./otel-grafana.md#the-dashboards-own-metrics)). Change the
+   revision `test/metrics.test.ts` expects too, and run `make test`.
 4. `make restart`. Costs are computed when read, so past rows are re-priced and
    no re-ingest is needed.
 
 The [weekly gauge](./rate-limits.md) records what had been spent at each
-percentage, in the prices of that moment. Lowering the price of rows from the
-current week can put the spend below that record, and the gauge then shows a
-whole percent instead of one decimal. Deploy a price cut just after a weekly
-reset.
+percentage, in the prices of that moment, so any price change to rows of the
+current week puts its decimal off until the next whole percent is recorded.
+After a cut, the gauge shows a whole percent. After a rise, which is what
+pricing an unknown model is, it shows a decimal that is up to 0.9 too high. To
+avoid both, deploy the change just after a weekly reset. That is not enough for
+a change to a Fable price: the Fable budget is in dollars too and carries over
+from week to week, so check its calibration as well.
 
 ### opencode reader
 
