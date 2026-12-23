@@ -1241,53 +1241,56 @@ gates on one line, and `kind` is what keeps them apart.
 
 Several verify passes on one target and round, one per page or file, often tie
 at 0 findings and 0 defects. Since **markers v43** `separateVerifyLines` decides
-which tied lines are rounds of their own; its doc comment states the rule in
-full, and `test/fixtures/verify-statement-cases.json` pins it. The dedup and
-`silenceFlags` read one decision (`readVerifyLines`). A caller of
-`dedupVerifyStatements` that passes no launches gets the counts from before v43.
+which tied lines are rounds of their own; its doc comment has the full
+rule, and `test/fixtures/verify-statement-cases.json` pins it. The dedup and
+`silenceFlags` read one decision (`readVerifyLines`).
 
 A PASS is a verify launch (a `Review target:` block, then the verify template's
 opening or a `fix round N` within 300 characters), or several with one target,
-round and batch within 120 s of the first. It is answerable from the earliest
-`review_run.timestamp` of any member (joined through `agent_links`). A session's
-strongly scoped lines, skips included unless they state no round, are walked in
-time order:
+round and batch: a launch joins the pass while it is within 120 s of the first
+and no member has handed back yet. It is answerable from the earliest
+`review_run.timestamp` of any member. A session's strongly scoped lines, skips
+included unless they state no round, are walked in time order:
 
 - A line whose tally agrees with no round of its key opens a round.
 - A line that ties with one opens a new round only when an unanswered pass that
   matches it (scope, repo, round and batch) came back before it and after the
-  latest earlier row of its key with the same text. Otherwise it folds.
+  latest earlier row holding a statement it repeats. Otherwise it folds.
 - A line that opens a round answers one such pass: first one whose brief states
   the line's batch, then the earliest back.
 - A scoped skip that restates a round-less one adds no round and answers nothing.
 
-A bare `#N` takes its repo from the lines up to and including it. The text is
-the statement alone: from its `verify pass` to the next statement or the end of
-the disposition's first sentence, without emphasis marks, backticks, whitespace,
-case and closing punctuation. So an unchanged retry never
-opens a round unless a new matching pass has come back since, new wording always
-answers a waiting pass, and with no waiting pass any wording folds. Weakly
-scoped, unscoped and round-less lines fold as before.
+A line REPEATS an earlier statement of its key when their tallies agree and its
+words are a leading part of the earlier one's, equal included. The words are the
+runs of letters and digits after the counts, lowercased, up to the next
+statement. So:
+
+- An unchanged or shortened copy (a bare tally too) opens no round unless a new
+  pass came back since.
+- A line that adds or changes a word always answers a waiting pass; with none
+  waiting any wording folds.
+
+A bare `#N` takes its repo from the lines up to and including it. Weakly scoped,
+unscoped and round-less lines fold as before.
 
 Residuals, not fixed:
 
+- While a pass waits, a bare tally restated with a sentence after it counts as
+  new. So does a copy that drops words before its end, or that the 512-byte quote
+  cuts inside a word or later than the first. Lines that differ only after the
+  cut read as one.
 - A brief naming several PRs is answered once.
-- Lines that differ only after the 512-byte quote cut, or after the
-  disposition's first sentence, read as one text. One long line cut at two
-  places, because a lead-in moved the cut, reads as two, and so does a bare tally
-  repeated with a sentence added right after it.
 - `review_run` holds one report per agent, the latest with a `Verdict:` line, else
-  the latest. An agent resumed after its first report can count as back later than
-  it was, and a line stated in between then does not answer it. The interim prose
-  of a killed reviewer counts as a hand-back.
-- Per-page passes launched within 120 s on one target are one pass.
-- A brief is read from its first 512 bytes. One with no stored `review-launch` row
-  (sent to an agent type that is not a reviewer, and not opening with the
-  template) is no pass here.
-- Two owners' repos of one name compare equal, and a session that states one round
-  both by slice and by PR can open a round too many.
-- The round key of a bare `#N` still reads the whole session, as before v43, so a
-  later line on another repo can split it.
+  the latest, so an agent resumed after its first report can count as back later
+  than it was. A killed reviewer's interim prose is a hand-back.
+- Per-page passes launched together on one target are one pass.
+- A brief is read from its first 512 bytes; one with no stored `review-launch` row
+  (no reviewer type, no template opening) is no pass.
+- Two owners' repos of one name compare equal, and a line on a repo called `pr`
+  reads as a bare number.
+- A session that states one round by slice and by PR can open a round too many.
+- The round key of a bare `#N` reads the whole session, so a later line on another
+  repo can split it.
 
 Two columns to read carefully:
 

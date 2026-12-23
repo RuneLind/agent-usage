@@ -4260,8 +4260,12 @@ export interface VerifyStatement {
   injected: number | null;
   /** The first 60 characters of what follows the counts, folded for the key. */
   disposition: string;
-  /** The quote's own text of this statement, uncut by the 60: `verifyStatedEnd` says where it ends. */
-  said: string;
+  /**
+   * The statement's WORDS (v43): what follows the counts (on a skip, the skip
+   * word and its terminator) up to the next statement of the quote or its end,
+   * as lowercased runs of letters and digits. `separateVerifyLines` compares them.
+   */
+  words: string[];
   /**
    * The disposition states `page correction` (v37, round-17 D2): a one-page
    * correction sweep, whose K counts claims with no cap. Present only when true,
@@ -4519,11 +4523,6 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
   // ...but an EMPTY reason is read to the line's end, as the extractor reads
   // it, whatever statement follows on that line (fix round 1 batch 2).
   const lineOf = (i: number) => quote.slice(raw[i]!.index + raw[i]![0].length);
-  // `rest` ends where the statement's reach does, so its start is known from its length.
-  const saidOf = (from: number, i: number, rest: string) => {
-    const end = starts[i + 1] ?? quote.length;
-    return quote.slice(starts[from], end - rest.length + verifyStatedEnd(rest));
-  };
   // Is the `verify pass skipped` statement at `i` refused: a promise or an
   // empty reason? The template guard below asks the same question.
   const skipRefused = (i: number): boolean =>
@@ -4567,7 +4566,7 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
         inertFixes: null,
         injected: null,
         disposition: foldDisposition(rest),
-        said: saidOf(carried ? i - 1 : i, i, rest),
+        words: verifyWordsOf(rest),
         opensLine: carried ? VERIFY_OPENS_LINE_RE.test(quote.slice(0, raw[i - 1]!.index)) : opensLine,
         opensSentence: carried
           ? VERIFY_OPENS_LINE_RE.test(quote.slice(0, raw[i - 1]!.index)) ||
@@ -4625,7 +4624,7 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
           inertFixes: null,
           injected: null,
           disposition: foldDisposition(reason),
-          said: saidOf(i, i, reason),
+          words: verifyWordsOf(reason),
           opensLine,
           opensSentence,
         });
@@ -4688,7 +4687,7 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
       inertFixes: inert ? Number(inert[1]) : null,
       injected,
       disposition: foldDisposition(stating),
-      said: saidOf(i, i, stating),
+      words: verifyWordsOf(stating),
       ...(VERIFY_PAGE_CORRECTION_RE.test(afterDefects.split("\n", 1)[0]!) ? { pageCorrection: true as const } : {}),
       opensLine,
       opensSentence,
@@ -4697,17 +4696,8 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
   return out;
 }
 
-/**
- * Where a statement ends in the text after its counts (or after its `skipped:`):
- * at the first `.`, `!` or `?` followed by whitespace, emphasis marks allowed
- * between, once the disposition has begun. A `red→green Y/Z`, a bracket right
- * after it and a stop that closes the tally come before that: `… red→green
- * 2/2. Disposition: merging. Next` ends after `merging`.
- */
-const verifyStatedEnd = (rest: string): number =>
-  /^(?:[^a-z0-9]*red[ \t]*(?:→|->|-to-|to)[ \t]*green[ \t:]*\d{1,4}[ \t]*\/[ \t]*\d{1,4}(?:[ \t]*\([^()\n]*\))?)?[^\p{L}\p{N}]*.*?(?=[.!?][*_`]*\s|$)/isu.exec(
-    rest,
-  )![0].length;
+/** `VerifyStatement.words` of the text after a statement's counts. */
+const verifyWordsOf = (rest: string): string[] => rest.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /**
  * `page correction` as a disposition: a slot of its own, after a dash or the
@@ -5182,6 +5172,12 @@ interface VerifyPass {
   back: number | null;
 }
 
+/**
+ * `Review target: PR #912`, `app #912`: the ref is cut at the space, so the name
+ * and the number are read off the line and joined (`PR#912`, `app#912`).
+ */
+const VERIFY_SPACED_TARGET_RE = /^[^:]*:[*_]*[ \t]*[`<("'*_]*([\w./-]+)[ \t]+#(\d{1,6})\b/;
+
 /** Every launch of `reviews` that is `templated` or `held`, by time, one per `tool_use_id`. */
 function verifyLaunchesOf(reviews: readonly VerifyLaunchRow[]): VerifyLaunch[] {
   const seen = new Set<string>();
@@ -5197,17 +5193,21 @@ function verifyLaunchesOf(reviews: readonly VerifyLaunchRow[]): VerifyLaunch[] {
     if (!templated && !held) continue;
     const prs = new Map<number, Set<string>>();
     const branches = new Set<string>();
-    for (const ref of block.refs) {
+    const refs = block.refs.map((ref, k) => {
+      const spaced = VERIFY_SPACED_TARGET_RE.exec(block.lines[k]!);
+      return spaced ? `${spaced[1]}#${spaced[2]}` : ref;
+    });
+    for (const ref of refs) {
       const pr = /([\w.-]*)(?:\/pull\/|#)(\d{1,6})\b/.exec(ref);
-      // `PR#912` names no repo, as in `normalizeVerifyScope`.
-      const repo = pr?.[1]!.toLowerCase().replace(/^pr$/, "") ?? "";
+      // The prose form `PR#912` names no repo; `acme/pr#912` and `mypr#912` do.
+      const repo = pr && !/(?<![\w./-])pr#\d/i.test(ref) ? pr[1]!.toLowerCase() : "";
       if (pr) prs.set(Number(pr[2]), (prs.get(Number(pr[2])) ?? new Set()).add(repo));
       else if (ref.includes("@")) branches.add(ref.toLowerCase());
     }
     out.push({
       sid: r.sessionId,
       at: r.timestamp,
-      target: block.refs.join(" ").toLowerCase(),
+      target: refs.join(" ").toLowerCase(),
       round: round ? Number(round[1]) : null,
       batch: round?.[2] ? Number(/\d+/.exec(round[2])![0]) : null,
       prs,
@@ -5225,9 +5225,10 @@ function verifyLaunchesOf(reviews: readonly VerifyLaunchRow[]): VerifyLaunch[] {
  * A FAN-OUT IS ONE PASS ONLY ON LITERAL EVIDENCE (v34, round-15 R15-3):
  * finders whose briefs name one target, one stated round and one batch,
  * within `VERIFY_FANOUT_MS` of the group's first launch, at that launch's
- * time and opening. A brief that states no round folds into nothing, and a
- * batchless finder is not a batch's: every other launch needs its own line
- * (5c2a4e4a: 4 launches with 1 line, 5 with 2, read as 1 and 2 silences).
+ * time and opening. A member handed back at or before a launch closes the group
+ * (v43): that launch starts a new one. A brief that states no round folds into
+ * nothing, and a batchless finder is not a batch's: every other launch needs its
+ * own line (5c2a4e4a: 4 launches with 1 line, 5 with 2, read as 1 and 2 silences).
  */
 function verifyPassesOf(launches: readonly VerifyLaunch[]): VerifyPass[] {
   const passes: VerifyPass[] = [];
@@ -5235,7 +5236,8 @@ function verifyPassesOf(launches: readonly VerifyLaunch[]): VerifyPass[] {
   for (const l of launches) {
     const key = [l.sid, l.target, l.round, l.batch].join("\x1f");
     const group = l.round === null ? undefined : latest.get(key);
-    if (!group || Date.parse(l.at) - Date.parse(group.launch.at) > VERIFY_FANOUT_MS) {
+    const at = Date.parse(l.at);
+    if (!group || at - Date.parse(group.launch.at) > VERIFY_FANOUT_MS || (group.back !== null && group.back <= at)) {
       const pass = { launch: l, back: l.back };
       passes.push(pass);
       latest.set(key, pass);
@@ -5318,28 +5320,28 @@ export function readVerifyLines(
  * pass. claude-skills `hooks/verify-gate-deny.sh` ports this rule; the shared
  * table is `test/fixtures/verify-statement-cases.json`.
  *
- * A PASS is the `held` launches `verifyPassesOf` folds into one. It is
- * answerable from the earliest recorded hand-back of any member; members that
- * failed or never reported do not matter then, and with no hand-back at all it
- * is never answerable.
+ * A PASS is the `held` launches `verifyPassesOf` folds into one, answerable from
+ * the earliest recorded hand-back of any member; with none it never is.
  *
  * A pass MATCHES a line when `verifyPairing` says `match`, `verifyLaunchReads`
  * holds, and the two name no different repos. The line's repo is the one it
  * writes, else the only one the session's walked lines up to and including it
- * name for that PR number, else none, and none (on either side) refuses
- * nothing. A later line never changes it.
+ * name for that PR number, else none, and none (on either side) refuses nothing.
+ *
+ * A line REPEATS an earlier statement of its round key when their tallies agree
+ * (`restatesVerifyTally`) and its `words` are a leading part of the earlier
+ * one's, equal and empty included. Whole words: `page 1` does not repeat `page 12`.
  *
  * THE WALK takes a session's strongly scoped statements in time order, skips
  * included but for a skip that states no round; at one time, in stored order.
- * It runs inside the dedup's own fold (`foldVerifyRounds`). A line's TEXT is
- * `verifyLineText`.
+ * It runs inside the dedup's own fold (`foldVerifyRounds`).
  *
  * 1. A line whose tally agrees with no round of its key opens a round.
  * 2. A line that states a round number and whose tally agrees with a round of
- *    its key: let T be the time of the latest earlier row of that key with the
- *    same text, folded rows included (none: minus infinity). The line opens a
- *    new round if and only if an unanswered matching pass became answerable
- *    strictly after T and strictly before the line. Otherwise it folds.
+ *    its key: let T be the time of the latest earlier row that holds a
+ *    statement it repeats, folded rows included (none: minus infinity). The
+ *    line opens a new round if and only if an unanswered matching pass became
+ *    answerable strictly after T and strictly before the line. Otherwise it folds.
  *    Under 1 and 2 alike, a skip the fold reads as an earlier round-less skip
  *    restated (same reason, no merge between) adds no round and answers nothing.
  * 3. A line that opens a round answers one unanswered matching pass answerable
@@ -5347,27 +5349,26 @@ export function readVerifyLines(
  *    whose brief states the line's batch, then the earliest answerable. With
  *    none, it answers nothing.
  *
- * So an unchanged retry never opens a round unless a new matching pass has
- * come back since; a line with new wording always answers a waiting pass; with
- * no waiting pass, any wording folds. A round-less line that ties folds, and a
- * weak or unscoped one is not walked. One row stating two tied statements of
- * one key can open two rounds, since "earlier" in T is an earlier row.
+ * So an unchanged or shortened copy opens no round unless a new matching pass
+ * came back since; a line that adds or changes a word always answers a waiting
+ * pass; with none waiting, any wording folds. A round-less line that ties
+ * folds, and a weak or unscoped one is not walked. One row stating two tied
+ * statements of one key can open two rounds, since T reads earlier rows.
  *
- * Residuals: a brief naming several PRs is answered once. Lines that differ
- * only after the 512-byte quote cut, or after the first sentence of their
- * disposition, read as one text. One long line cut at two places (a lead-in
- * moves the cut), and one with a sentence added right after a bare tally, read
- * as two. `review_run` holds one report per agent, the latest with a
- * `Verdict:` line, else the latest: an agent resumed after its first report can
- * count as back later than it was, and a line stated in between then does not
- * answer it. The interim prose of a killed reviewer counts as a hand-back.
- * Per-page passes launched within `VERIFY_FANOUT_MS` on one target are one
- * pass. A brief is read from its first 512 bytes. A verify brief with no stored
- * `review-launch` row is no pass here: one sent to an agent type that is not a
- * reviewer, and that does not open with the template. Two owners' repos of one
- * name compare equal. A session that states one round both by slice and by PR
- * can open a round too many. The round KEY of a bare `#N` still reads the whole
- * session, as before v43, so a later line on another repo can split it.
+ * Residuals, with a pass waiting: a bare tally restated with a sentence after
+ * it, a copy that drops words before its end, and a copy the 512-byte quote cuts
+ * inside a word or later than the first count as new; two lines that differ only
+ * after the cut are one. Always: a brief naming several PRs is answered once.
+ * `review_run` holds one report per agent, the latest with a `Verdict:` line,
+ * else the latest, so an agent resumed after its first report can count as back
+ * later than it was. A killed reviewer's interim prose is a hand-back. Per-page
+ * passes launched within `VERIFY_FANOUT_MS` on one target, before any came back,
+ * are one. A brief is read from its first 512 bytes, and one with no stored
+ * `review-launch` row (no reviewer type, no template opening) is no pass. Two
+ * owners' repos of one name compare equal, and a line on a repo called `pr` reads
+ * as a bare number (`normalizeVerifyScope`). A session that states one round both
+ * by slice and by PR can open a round too many. The round KEY of a bare `#N`
+ * reads the whole session, so a later line on another repo can split it.
  */
 function separateVerifyLines(
   verifyEvents: readonly LedgerVerifyEvent[],
@@ -5389,8 +5390,8 @@ function separateVerifyLines(
   const time = (e: LedgerVerifyEvent) => (e.timestamp ? Date.parse(e.timestamp) : 0);
   const rows = verifyEvents.filter((e) => unanswered.has(e.sessionId ?? "")).sort((a, b) => time(a) - time(b));
   const repos = new Map<string, Set<string>>();
-  // Per key and text: the row that last stated it, its time, and the time before that row.
-  const lastSaid = new Map<string, { row: LedgerVerifyEvent; at: number; before: number }>();
+  // Every walked statement so far, per round key.
+  const stated = new Map<string, { row: LedgerVerifyEvent; at: number; st: VerifyStatement }[]>();
   let passes: { launch: VerifyLaunch; back: number }[] = [];
   let answers: (typeof passes)[number] | undefined;
   const apart = (e: LedgerVerifyEvent, k: number, key: string, tied: boolean): boolean => {
@@ -5403,10 +5404,9 @@ function separateVerifyLines(
     };
     for (const [, repo, pr] of normalizeVerifyScope(st.scope).matchAll(/([^#,]+)#(\d+)/g)) named(pr!).add(repo!);
     const repoOf = (written: string, pr: string) => written || (named(pr).size === 1 ? [...named(pr)][0]! : "");
-    const saying = `${key}\x1f${verifyLineText(st)}`;
-    const last = lastSaid.get(saying);
-    const since = (last?.row === e ? last.before : last?.at) ?? -Infinity;
-    lastSaid.set(saying, { row: e, at, before: since });
+    const earlier = stated.get(key) ?? [];
+    const since = earlier.findLast((x) => x.row !== e && repeatsVerifyLine(x.st, st))?.at ?? -Infinity;
+    stated.set(key, [...earlier, { row: e, at, st }]);
     passes = unanswered.get(e.sessionId ?? "")!;
     let waiting = passes.filter(
       (p) => p.back < at && verifyLaunchReads(p.launch, st) && verifyPairing(p.launch, st, repoOf) === "match",
@@ -5423,18 +5423,9 @@ function separateVerifyLines(
   return out;
 }
 
-/**
- * A statement's TEXT, as `separateVerifyLines` compares it: `said`, which runs
- * from the statement's `verify pass` to the next statement or the end of its
- * sentence (`verifyStatedEnd`), whichever comes first; without `*`, `_`,
- * backticks and whitespace, lowercased, and without every trailing character
- * that is no letter or digit.
- */
-const verifyLineText = (st: VerifyStatement): string =>
-  st.said
-    .replace(/[*_`\s]/g, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+$/u, "");
+/** Does `st` REPEAT `earlier`, a statement of its round key? See `separateVerifyLines`. */
+const repeatsVerifyLine = (earlier: VerifyStatement, st: VerifyStatement): boolean =>
+  restatesVerifyTally(verifyTallyOf(earlier), st) && st.words.every((w, i) => w === earlier.words[i]);
 
 /**
  * A skip's REASON: its disposition up to the first emphasis mark, dash,
@@ -8633,12 +8624,13 @@ export function countFixLoopDecisions(
  *   no statement answers but a weak or targetless pair stands in that span,
  *   the launch is `verify-unmatched` instead.
  *   Launches whose briefs state one target, one round and one batch (or no
- *   batch) within `VERIFY_FANOUT_MS` of the group's first are one verify
- *   fanned out, at the first launch's time and opening; every other launch
- *   is its own (v34). A batched launch reads a line of its round and batch; a
- *   batchless one any line of its round or of no stated round. One statement
- *   answers one launch: the latest unanswered one before it on the target
- *   that reads and pairs it and whose brief states the line's batch, else the
+ *   batch) within `VERIFY_FANOUT_MS` of the group's first, before any of the
+ *   group handed back, are one verify fanned out, at the first launch's time
+ *   and opening; every other launch is its own (v34). A batched launch reads a
+ *   line of its round and batch; a batchless one any line of its round or of no
+ *   stated round. One statement answers one launch: the latest unanswered one
+ *   before it on the target that reads and pairs it and whose brief states the
+ *   line's batch, else the
  *   latest unanswered one that reads and pairs it; a line restating an
  *   earlier one (`verifyRoundScopes`' key) makes that choice among the
  *   unanswered launches after the earlier line, and answers the launch that
