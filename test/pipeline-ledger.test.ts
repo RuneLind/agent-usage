@@ -8614,13 +8614,17 @@ describe("v19 fix round 1: one canonical (repo, PR) is one merge", () => {
     expect(canonRepoKey("/src/nm-ai-pr14", undefined, known)).toBe("/src/nm-ai");
   });
 
-  test("canonRepoKey never folds <X>-<suffix> onto a scratch directory, known or not", () => {
-    // Sessions run in these, so they are known projects too.
+  // Sessions run in scratch directories, so every <X> here is a known project.
+  const scratchAliases = repoAliasMap({ "example-org/app": "/tmp/app" });
+  test.each([
+    ["does not fold onto a scratch directory", "/private/tmp-x", undefined, "/private/tmp-x"],
+    ["does not fold onto a project in /tmp", "/tmp/app-fix", undefined, "/tmp/app-fix"],
+    ["does not fold onto a project in /var/folders", "/var/folders/ab/app-fix", undefined, "/var/folders/ab/app-fix"],
+    ["folds onto a project in /tmp that is a configured checkout", "/tmp/app-fix", scratchAliases, "/tmp/app"],
+    ["folds onto a project outside the scratch directories", "/src/app-fix", undefined, "/src/app"],
+  ])("canonRepoKey: <X>-<suffix> %s", (_rule, key, aliases, expected) => {
     const known = new Set(["/private/tmp", "/tmp/app", "/var/folders/ab/app", "/src/app"]);
-    for (const key of ["/private/tmp-x", "/tmp/app-fix", "/var/folders/ab/app-fix"]) {
-      expect(canonRepoKey(key, undefined, known)).toBe(key);
-    }
-    expect(canonRepoKey("/src/app-fix", undefined, known)).toBe("/src/app");
+    expect(canonRepoKey(key, aliases, known)).toBe(expected);
   });
 });
 
@@ -8708,10 +8712,10 @@ describe("a composed subject against the PR that landed", () => {
 
   test.each([
     // 3 shared words of 8 and 8: 6/16 = 0.375.
-    ["Fix grid layout on narrow screens right now (#7)", "Fix grid overflow on small phones and tablets", "merged"],
+    ["at 0.375 confirms", "Fix grid layout on narrow screens right now (#7)", "Fix grid overflow on small phones and tablets", "merged"],
     // 1 shared word of 3 and 3: 2/6 = 0.33. The (#7) is not a word.
-    ["Add retry logic (#7)", "Add cache layer (#7)", "composed-unconfirmed"],
-  ])("a gh title confirms from a word overlap of 0.37: %p", (quote, title, state) => {
+    ["at 0.33 does not confirm", "Add retry logic (#7)", "Add cache layer (#7)", "composed-unconfirmed"],
+  ])("the limit is a word overlap of 0.37: a gh title %s", (_rule, quote, title, state) => {
     const l = ledger({
       merges: [compose(quote)],
       confirms: [{ project: API, prNumber: 7, sha: "de3fc61", subject: title, confirmedAt: at(100), source: "gh" }],
@@ -8721,11 +8725,11 @@ describe("a composed subject against the PR that landed", () => {
 
   const HOUR = 3600;
   test.each([
-    ["24 h after", 24 * HOUR, "/acme/meadow-web"],
-    ["over 24 h after", 24 * HOUR + 1, API],
-    ["1 h before", -HOUR, "/acme/meadow-web"],
-    ["over 1 h before", -HOUR - 1, API],
-  ])("a PR that landed %s the compose: the row's repo", (_when, landedSec, repo) => {
+    ["24 h after the compose moves the row to its repo", 24 * HOUR, "/acme/meadow-web"],
+    ["over 24 h after the compose leaves the row's repo", 24 * HOUR + 1, API],
+    ["1 h before the compose moves the row to its repo", -HOUR, "/acme/meadow-web"],
+    ["over 1 h before the compose leaves the row's repo", -HOUR - 1, API],
+  ])("a PR that landed %s", (_when, landedSec, repo) => {
     const subject = "8358 Fiks logging (#7)";
     const l = ledger({
       merges: [compose(subject)],

@@ -396,6 +396,21 @@ describe("incremental offset tracking", () => {
     expect([...s.rows.keys()]).toEqual(["m1 req_m1", "m2 req_m2"]);
   });
 
+  test("a read that finds only half a line starts there again next time", () => {
+    const file = join(dir, "a.jsonl");
+    writeFileSync(file, line("m1", 10));
+    const s = new UsageScanner(opts);
+    s.scan([dir]);
+
+    writeFileSync(file, line("m1", 10) + line("m2", 20).slice(0, 60));
+    s.scan([dir]);
+    expect([...s.rows.keys()]).toEqual(["m1 req_m1"]);
+
+    writeFileSync(file, line("m1", 10) + line("m2", 20));
+    s.scan([dir]);
+    expect([...s.rows.keys()]).toEqual(["m1 req_m1", "m2 req_m2"]);
+  });
+
   // The replacement holds other messages than the first file, so what a re-scan
   // collects shows where it started reading.
   test.each([

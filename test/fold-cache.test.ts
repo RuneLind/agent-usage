@@ -355,4 +355,22 @@ describe("the all-time fold cache", () => {
     await get("/api/models?project=/b/0"); // evicts one key
     expect(await watched()).toBe(0);
   });
+
+  test("a miss sweeps expired entries before evicting a live one", async () => {
+    let now = 0;
+    setFoldClockForTest(() => now);
+    const { get, countCalls } = await fixture();
+    await get("/api/sessions");
+    now = 59_000;
+    for (let n = 1; n < FOLD_CACHE_MAX; n++) await get(`/api/models?project=/live/${n}`);
+    now = 59_500;
+    // A hit: the youngest entry, and still the first to expire (at 60 s).
+    await get("/api/sessions");
+    now = 61_000;
+    await get("/api/models?project=/new");
+    const oldestLive = () => countCalls("modelSplit", async () => void (await get("/api/models?project=/live/1")));
+    expect(await oldestLive()).toBe(0);
+    now = 59_000 + 60_000; // expired: the same request now builds
+    expect(await oldestLive()).toBe(1);
+  });
 });
