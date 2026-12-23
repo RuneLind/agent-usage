@@ -911,3 +911,30 @@ that reads the second:
   `--no-force -m` and the other `--no-` forms, `--set-upstream -m`, `-m
   --end-of-options a b`). A table of 176 spellings is checked against real
   git and the extractor.
+
+43 — the `# verify:` channel on Bash, and equal tallies. 42 is claimed by the
+open PR #13, so this is the next free number; nothing assumes the versions are
+contiguous.
+- **The Bash channel** (extraction). A leading `# verify: <line>` comment on any
+  Bash command mints `gate-verify`, one row per line, keyed on the block's
+  `tool_use_id` and spaced by `LAUNCH_REF_SEQ_STRIDE`, by v40's rules
+  (`verifyCommentStatements`, unchanged) and whatever the command's result.
+  Claude Code can store prose between tool calls only as a paraphrase, which
+  loses the line; a tool call is stored word for word. A `# verify:` line under a
+  `# gate:` line stays a copy; one above it states the line and the gate still
+  counts. opencode shell calls go through the same extractor.
+- **Equal tallies** (ledger-side). Two verify passes on one target and round
+  that tie are two rounds when each has a line of its own: a tied line opens a
+  round when a matching pass came back after its text was last stated
+  (`separateVerifyLines`; `docs/ingest.md`, "Equal tallies on one target"). The
+  launch reads carry `handedBackAt`, `review_run.timestamp` through
+  `agent_links`, and the store also loads launches whose brief names a fix round
+  without the word "verify". Lines and launches are parsed once
+  (`readVerifyLines`) for the dedup and `silenceFlags`.
+- Fixtures: `verify-answer-cases.json` gains the channel `command` (`text` is the
+  full command) and `verify-statement-cases.json` the channels `command` and
+  `pass` (a verify launch at `sec`, handed back at `back`, absent when no
+  hand-back is recorded; `text` is the full brief).
+- Stored rows: a `--force` re-walk adds the Bash rows. The equal-tally rule needs
+  no rebuild. `PIPELINE_MARKERS_SOURCE` and the rule-text anchors do not move
+  here: the rule text changes in claude-skills.
