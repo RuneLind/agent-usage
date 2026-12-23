@@ -1,0 +1,3 @@
+[test]
+# Paths are read from the directory `bun test` runs in: the repo root.
+preload = ["./test/preload.ts"]

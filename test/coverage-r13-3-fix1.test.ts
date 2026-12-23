@@ -222,10 +222,18 @@ describe("item 3: truncation compares gh's raw list to --limit", () => {
 });
 
 describe("item 6: the export's head refs credit a branch-target review from another session", () => {
-  const T = "2026-10-04T08:00:00.000Z";
+  // Derived from today: /api/pipeline moves `since` up to now - PIPELINE_MAX_DAYS,
+  // so a fixed merge date falls out of its window. Same spacing as the real case:
+  // merged at T, exported 46 h later.
+  const T_MS = Date.now() - 3 * 86_400_000;
+  /** T plus `min` minutes. */
+  const at = (min: number) => new Date(T_MS + min * 60_000).toISOString();
+  const T = at(0);
+  const LISTED_AT = at(46 * 60);
+  const SINCE = at(-32 * 60);
   const exportFile = (heads: [number, string][]) =>
     JSON.stringify({
-      generatedAt: "2026-10-06T06:00:00.000Z",
+      generatedAt: LISTED_AT,
       host: "example-laptop",
       owners: ["example-org"],
       user: "RuneLind",
@@ -240,7 +248,7 @@ describe("item 6: the export's head refs credit a branch-target review from anot
           headRef,
         })),
       },
-      listedAt: { "example-org/Meadow-Api": "2026-10-06T06:00:00.000Z" },
+      listedAt: { "example-org/Meadow-Api": LISTED_AT },
     });
   /** Session s_merge merges `prs`; session s_review declared `owner/repo@feat-x` two hours before. */
   const seed = (store: SqliteStore, prs: number[]) => {
@@ -253,14 +261,14 @@ describe("item 6: the export's head refs credit a branch-target review from anot
       kind: "review-launch",
       sessionId: "s_review",
       toolUseId: "tu_l",
-      timestamp: "2026-10-04T06:00:00.000Z",
+      timestamp: at(-120),
       repo: "=example-org/meadow-api@feat-x",
     });
     store.upsertLink({ toolUseId: "tu_l", agentId: "ag_l" });
     store.upsertReviewRun({
       agentId: "ag_l",
       sessionId: "s_review",
-      timestamp: "2026-10-04T06:20:00.000Z",
+      timestamp: at(-100),
       findingsCount: 2,
       empirical: true,
       verdictQuote: "Verdict: 2 findings",
@@ -271,7 +279,7 @@ describe("item 6: the export's head refs credit a branch-target review from anot
   const verdicts = (store: SqliteStore, heads: PrHeadRef[]) =>
     Object.fromEntries(
       buildPipelineLedger(
-        store.pipelineLedgerInput("2026-10-03T00:00:00.000Z", { repoPaths: REPO_PATHS, headRefs: heads }),
+        store.pipelineLedgerInput(SINCE, { repoPaths: REPO_PATHS, headRefs: heads }),
       ).merges.map((m) => [m.prNumber, m.review.verdicts]),
     );
 
@@ -281,7 +289,7 @@ describe("item 6: the export's head refs credit a branch-target review from anot
       repo: "example-org/Meadow-Api",
       prNumber: pr,
       headRef,
-      mergedAt: "2026-10-04T08:00:05.000Z",
+      mergedAt: new Date(T_MS + 5_000).toISOString(),
     });
     try {
       const store = new SqliteStore(join(dir, "s.db"), { host: "example-laptop" });
@@ -306,7 +314,7 @@ describe("item 6: the export's head refs credit a branch-target review from anot
         kind: "review-launch",
         sessionId: "s_review",
         toolUseId: "tu_l9",
-        timestamp: "2026-10-04T06:00:00.000Z",
+        timestamp: at(-120),
         project: CLOUD,
         repo: "=example-org/meadow-muninn@cloud-x",
       });
@@ -314,7 +322,7 @@ describe("item 6: the export's head refs credit a branch-target review from anot
       store.upsertReviewRun({
         agentId: "ag_l9",
         sessionId: "s_review",
-        timestamp: "2026-10-04T06:20:00.000Z",
+        timestamp: at(-100),
         findingsCount: 1,
         empirical: true,
         verdictQuote: "Verdict: 1 finding",
@@ -322,10 +330,10 @@ describe("item 6: the export's head refs credit a branch-target review from anot
         markersVersion: PIPELINE_MARKERS_VERSION,
       });
       const ledger = buildPipelineLedger(
-        store.pipelineLedgerInput("2026-10-03T00:00:00.000Z", {
+        store.pipelineLedgerInput(SINCE, {
           // `repoUrls` alone: the ledger's own `canon` reads only aliases.
           repoUrls: { [CLOUD]: "example-org/meadow-muninn" },
-          headRefs: [{ repo: "example-org/meadow-muninn", prNumber: 9, headRef: "cloud-x", mergedAt: "2026-10-04T08:00:05.000Z" }],
+          headRefs: [{ repo: "example-org/meadow-muninn", prNumber: 9, headRef: "cloud-x", mergedAt: new Date(T_MS + 5_000).toISOString() }],
         }),
       );
       expect(ledger.merges.map((m) => [m.repo, m.prNumber, m.review.verdicts])).toEqual([[CLOUD, 9, 1]]);
@@ -353,7 +361,7 @@ describe("item 6: the export's head refs credit a branch-target review from anot
       intervalMinutes: 600,
     });
     try {
-      const r = await fetch(`http://127.0.0.1:${srv.port}/api/pipeline?since=2026-10-03T00:00:00.000Z`);
+      const r = await fetch(`http://127.0.0.1:${srv.port}/api/pipeline?since=${SINCE}`);
       const body = (await r.json()) as any;
       expect(body.merges.map((m: any) => [m.prNumber, m.review.verdicts])).toEqual([[3546, 1]]);
     } finally {
