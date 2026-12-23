@@ -1703,7 +1703,7 @@ export interface TimelineSpan {
    * plain subagent and for the main-loop span.
    *
    * Deliberately the ONLY thing published from the resolved source file — the
-   * path itself stays store-internal (the API binds to 0.0.0.0 unauthenticated,
+   * path itself stays store-internal (the API is unauthenticated,
    * and filesystem layout is not the client's business).
    */
   workflowId: string | null;
@@ -10771,7 +10771,7 @@ export class SqliteStore
    * have made — is unreachable through it instead of throwing at the first call.
    *
    * Read-only first, then read-write on failure, for the reason
-   * `scripts/backfill-search.ts:snapshotCursors` documents at length: a
+   * `scripts/backfill-search.ts:openForReading` documents at length: a
    * `readonly: true` connection cannot create the `-shm` file a WAL-headered
    * database wants, so it fails outright on a copy taken without its sidecars.
    * Read-only is the belt, not the guarantee — not opening a writer is.

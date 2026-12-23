@@ -13,7 +13,7 @@ ingest against the same DB, so the dashboard stays current without a separate
 cron.
 
 ```bash
-# Serve data/usage.db on 0.0.0.0:8787, re-ingesting ~/.claude/projects every 5 min
+# Serve data/usage.db on 127.0.0.1:8787, re-ingesting ~/.claude/projects every 5 min
 bun run src/main.ts serve
 
 # Custom db / port / host / interval and explicit roots
@@ -25,8 +25,8 @@ bun run src/main.ts serve --db /path/to/usage.db --port 9000 \
 bun run src/main.ts serve --host 127.0.0.1,<your-tailscale-ip>
 ```
 
-Defaults: `--port 8787`, `--host 0.0.0.0` (reachable over Tailscale from the
-other machine), `--interval 5` minutes **between ticks**, measured from the end of
+Defaults: `--port 8787`, `--host 127.0.0.1` (this machine only; name the
+Tailscale address to reach it from another one), `--interval 5` minutes **between ticks**, measured from the end of
 the previous one (`0` = ingest once, no loop — the *scan* loop; the buffered agent-finish queue keeps a minimal drain timer of its own, or
 a `SubagentStop` taken after startup would wait for shutdown to be written).
 
@@ -35,13 +35,41 @@ some networks without reaching all of them: `0.0.0.0` is every interface the
 machine has, including the home LAN, and this database is unauthenticated and
 holds verbatim prompt text. Blank entries are dropped and duplicates collapsed —
 but a value that survives as **nothing** (`""`, `"   "`, `","`) is an **error**,
-not a fall back to `0.0.0.0`: answering "I cannot read your bind address" by
-binding every interface is the failure this option exists to prevent. Omit
-`--host` entirely for the default. The reported `url` names the first address, so
+not a fall back to a default: an empty address binds every interface, and a
+silent loopback would hide the bad setting. Omit
+`--host` entirely for `127.0.0.1`. The reported `url` names the first address, so
 put the one you would open in a browser first. **`--port 0` accepts one address
 only** and errors on a list: the
 OS assigns a *different* port per listener, so the single port `serve` reports
 would be wrong for every address but one.
+
+### The host check
+
+The dashboard has no login, so before any route it checks the name it was asked
+under. Without that, a website could point its own name at `127.0.0.1` (DNS
+rebinding) and read stored prompts through your browser.
+
+- **`Host`**, on every request: an IP address, a name with no dot (`localhost`,
+  `example-mini`), `host.docker.internal`, a name in `--host`, or a name in the
+  config's [`allowedHosts`](./cross-machine.md#config). Anything else, a missing
+  `Host` included, gets a **403**. The port is ignored, but one above 65535, or
+  a name that makes no valid URL, gets a **400**.
+- **`Origin`**, on every POST: absent (the capture scripts send none), or the
+  same host and port as `Host`. Anything else, `null` included, gets a **403**.
+
+Other dotted names are refused because a website could own them. Names with no
+dot are accepted as machine names, but that is an assumption, not proof: a few
+top-level domains have addresses of their own, and a hostile network's DNS can
+answer for any name.
+
+A dotted name you did not put in `--host` needs an `allowedHosts` entry: this
+machine's `*.ts.net` name (also behind `tailscale serve`), or its `.local` name.
+
+**The capture and reaper scripts are checked too.** If a producer's dashboard URL
+(`CLAUDE_USAGE_DASHBOARD_IP`, or a `CLAUDE_USAGE_*_URL`) uses a dotted name, its
+posts get the 403 and the dashboard never sees them, until that name is in
+`allowedHosts` on the dashboard host. The scripts fail quietly by design, so
+none of them reports it.
 
 ## Auto-start with the first Claude session (SessionStart hook)
 
@@ -93,7 +121,7 @@ being torn down (macOS has no `setsid`, and `nohup` covers the terminal-close
 case there). Tunables via env: `CLAUDE_USAGE_PORT`, `CLAUDE_USAGE_INTERVAL`,
 `CLAUDE_USAGE_BUN`, and `CLAUDE_USAGE_HOST` (unset = `127.0.0.1`, the same
 loopback default `make install-serve` and `make run` resolve to — this path used
-to take serve's own `0.0.0.0` instead, which published an unauthenticated
+to take serve's own default, then `0.0.0.0`, which published an unauthenticated
 dashboard of verbatim prompt text to the whole LAN of anyone who registered the
 hook; a dashboard that version started keeps its old bind until it is stopped,
 so after upgrading stop the pid in `ensure-serve.pid` once (it is in
@@ -2179,11 +2207,7 @@ is in-memory, so a second server on another port starts with an empty panel.
 `scripts/seed-live-fixture.ts` posts it through the real ingresses:
 
 ```bash
-# --host 127.0.0.1 matters: the serve default is 0.0.0.0, which would put a
-# scratch server full of fake sessions on the tailnet (cf. the wildcard-host
-# bug fixed in #92).
-bun run src/main.ts serve --db /tmp/scratch.db --port 8788 --interval 0 \
-  --host 127.0.0.1
+bun run src/main.ts serve --db /tmp/scratch.db --port 8788 --interval 0
 bun run scripts/seed-live-fixture.ts --base http://127.0.0.1:8788
 ```
 

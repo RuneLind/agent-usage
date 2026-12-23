@@ -1,16 +1,16 @@
 # CI for agent-usage.
 #
-# macos-latest, not ubuntu: this repo is macOS-COUPLED, not merely
-# macOS-developed. `plutil` is an Apple tool with no Linux equivalent, and
-# scripts/reap-sessions.sh reads `stat -f %m` and `ps -o lstart=` — BSD spellings
-# that GNU coreutils rejects — from tests that spawn the real script
-# (test/reap-sessions.test.ts). A Linux runner would not be a cheaper version of
-# this job, it would be a green one that proves less. Reading taken 2026-09-06
-# over the 31 green runs among the 34 CREATED on 2026-09-05: the `Run bun test`
-# step took 63-88 s (median 74) and the whole `typecheck + test` job 73-105 s,
-# so the macOS minute multiplier costs nothing worth optimising. Every one of
-# those counts a live population and moves with it, so re-derive rather than
-# trust them: `gh run list --workflow ci --limit 400 --json
+# ONE macOS job, not two: a macOS job that never gets a runner turns the run red
+# with nothing wrong in the diff. The tests need macOS: scripts/reap-sessions.sh
+# reads `stat -f %m` and `ps -o lstart=` — BSD spellings that GNU coreutils
+# rejects — from tests that spawn the real script (test/reap-sessions.test.ts).
+# `plutil` is an Apple tool, so the plist lint runs there too. shellcheck needs
+# neither, so it runs on Ubuntu.
+#
+# Reading taken 2026-09-06 over the 31 green runs among the 34 CREATED on
+# 2026-09-05: the `Run bun test` step took 63-88 s (median 74) and the whole
+# `typecheck + test` job 73-105 s. Every one of those counts a live population
+# and moves with it, so re-derive rather than trust them: `gh run list --workflow ci --limit 400 --json
 # databaseId,conclusion,createdAt`, then `gh api
 # repos/<owner>/<repo>/actions/runs/<id>/jobs` per run. The workflow's own wall
 # clock (81-224 s, median 95, over the same runs) is queue time as much as work
@@ -26,8 +26,8 @@ on:
 permissions:
   contents: read
 
-# macOS minutes bill at 10x, and a branch that is pushed three times in a minute
-# would otherwise pay for three full runs of which only the last is read.
+# A branch pushed three times in a minute would otherwise queue three runs for
+# scarce macOS runners, of which only the last is read.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -37,10 +37,10 @@ jobs:
     name: typecheck + test
     runs-on: macos-latest
     # The default job timeout is 360 minutes. A wedged `bun test` (these suites
-    # spawn servers and sleep) would burn six hours of 10x-billed runner before
+    # spawn servers and sleep) would hold a macOS runner for six hours before
     # anyone noticed; this job ran 73-105 s over the 31 green runs created on
     # 2026-09-05 (read 2026-09-06, command in the header above), so the
-    # 15-minute bound is still an order of magnitude of headroom.
+    # 15-minute bound leaves several times that as headroom.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -65,6 +65,10 @@ jobs:
       # tripwire for the image changing under us, not an install.
       - name: assert jq is present (the capture tests are vacuous without it)
         run: command -v jq && jq --version
+      # The plist half of `make lint`; the `lint` job runs the other half.
+      # LINT_STRICT=1 so a missing plutil is red, not a skip.
+      - name: make lint-plist (plutil -lint)
+        run: make lint-plist LINT_STRICT=1
       # `bun test` TRANSPILES rather than type-checks, so this is not redundant
       # with the step below it — it is the only step that reads types at all.
       - run: ./node_modules/.bin/tsc --noEmit
@@ -75,30 +79,28 @@ jobs:
       - run: bun test
 
   lint:
+    # Runs no plutil any more. `main` requires this check BY NAME, so renaming it
+    # blocks every merge until the branch protection follows.
     name: shellcheck + plutil
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      # shellcheck is not in the macOS runner image, and `make lint`'s own
-      # fallback fetches it through bunx — which pulls the binary ANONYMOUSLY
-      # from GitHub releases, on an egress IP shared with the whole macOS runner
-      # fleet and routinely rate-limited there. That 403 was 11 of this repo's
-      # 13 CI failures in the four days to 2026-08-04, on diffs that were fine,
-      # and the lint has never once been red for a real finding (#83).
+      # The image's own shellcheck changes version with the image, and the fallback
+      # in `make lint-shell` fetches the pin through bunx — ANONYMOUSLY from GitHub
+      # releases, on a runner's shared egress IP that is routinely rate-limited
+      # there. That 403 was 11 of this repo's 13 CI failures in the four days to
+      # 2026-08-04, on diffs that were fine (#83).
       #
       # So install it HERE, authenticated with the workflow's own token: the
       # rate limit that bites is the ANONYMOUS one, and this download does not
-      # spend it. `make lint` prefers a shellcheck already on PATH, so its bunx
-      # branch is simply never reached in CI — the Makefile keeps that branch
-      # for laptops, which have no token.
+      # spend it. `make lint-shell` prefers a shellcheck already on PATH, so its
+      # bunx branch is simply never reached in CI — the Makefile keeps that
+      # branch for laptops, which have no token.
       #
       # The version comes from the Makefile rather than being spelled again
-      # here, so CI and a laptop cannot pin different binaries. `--version` at
-      # the end is a tripwire for the install landing somewhere that is NOT on
-      # PATH: `make lint` would then fall through to its bunx branch, i.e. back
-      # onto the exact fetch this step exists to avoid. (A changed archive
-      # layout fails earlier and louder, at `install`.)
+      # here, so CI and a laptop cannot pin different binaries. If the image's own
+      # copy ever came first on PATH, LINT_STRICT=1 refuses any other version.
       #
       # Retried, for the same reason the Makefile retries: an unlucky 5xx on a
       # PR whose whole purpose is removing CI flake would be a poor joke. Three
@@ -110,7 +112,7 @@ jobs:
         run: |
           set -euo pipefail
           ver="$(make -s print-shellcheck-bin)"
-          # macos-latest is arm64 today; derived, not hardcoded, so an image
+          # ubuntu-latest is x86_64 today; derived, not hardcoded, so an image
           # change is a download that works rather than one that 404s.
           case "$(uname -m)" in
             arm64|aarch64) arch=aarch64 ;;
@@ -119,7 +121,7 @@ jobs:
           esac
           for attempt in 1 2 3; do
             if gh release download "v$ver" -R koalaman/shellcheck \
-                 -p "shellcheck-v$ver.darwin.$arch.tar.xz" \
+                 -p "shellcheck-v$ver.linux.$arch.tar.xz" \
                  -O "$RUNNER_TEMP/sc.tar.xz" --clobber; then
               break
             fi
@@ -129,10 +131,8 @@ jobs:
           tar -xJf "$RUNNER_TEMP/sc.tar.xz" -C "$RUNNER_TEMP"
           sudo install -m 0755 "$RUNNER_TEMP/shellcheck-v$ver/shellcheck" /usr/local/bin/shellcheck
           shellcheck --version
-      # NO setup-bun in this job any more. It was here only so `make lint` could
-      # reach `bunx`, and the step above means it never does: if that step
-      # fails the job is already red and `make lint` never runs at all, so a
-      # bun kept "as a fallback" would be a fallback nothing can reach.
+      # NO setup-bun in this job: only the bunx fallback would use it, and the step
+      # above means `make lint-shell` never reaches that.
       # ONE call, because the Makefile is the only place the file set and its
       # one exclusion are spelled: every scripts/*.sh and deploy/*.sh except
       # scripts/live-attach.sh, which is zsh (#!/bin/zsh) and which shellcheck
@@ -141,8 +141,8 @@ jobs:
       # SHELL_SRC the moment deploy/*.sh joined it, and went ARGLESS (shellcheck
       # exits 3 with a usage dump) if the glob ever came up empty.
       #
-      # LINT_STRICT=1: `make lint` warns and carries on when shellcheck can be
-      # neither found nor fetched, which is right for a laptop and wrong here —
+      # LINT_STRICT=1: `make lint-shell` warns and carries on when shellcheck can
+      # be neither found nor fetched, which is right for a laptop and wrong here —
       # a skipped lint must not be a green tick.
-      - name: make lint (shellcheck + plutil -lint)
-        run: make lint LINT_STRICT=1
+      - name: make lint-shell (shellcheck)
+        run: make lint-shell LINT_STRICT=1

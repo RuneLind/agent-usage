@@ -341,8 +341,8 @@ export function parseLimit(argv: string[]): {
  * `--replace [--dry-run]`: correct each eligible Claude session's rows to the
  * replay's. The dry run plans through `openDryRun` (read-only, no read-write
  * fallback); the shared `prepareBackfill` before it reads the cursors read-only
- * as well, and on Bun 1.3.14 its read-write fallback never fires, so a WAL
- * database without its `-shm`/`-wal` sidecars fails both runs at that read.
+ * as well, falling back to read-write (`openForReading`) on a WAL database
+ * without its `-shm`/`-wal` sidecars, which creates them and writes no rows.
  * `beforeApply` runs between the plan and the apply, for the lock-time test.
  */
 export function runReplace(

@@ -138,8 +138,8 @@ for _h in "${_hosts[@]}"; do
   [ "$_h" = "*" ] && _h="0.0.0.0"
   BIND_HOST="${BIND_HOST:+$BIND_HOST,}$_h"
 done
-# UNSET MEANS LOOPBACK — the default this script hands `serve` rather than the
-# one `serve` would pick for itself. Every other way to start an unattended
+# UNSET MEANS LOOPBACK, passed explicitly although it is now `serve`'s own
+# default too. Every other way to start an unattended
 # dashboard already resolves to 127.0.0.1: `make install-serve` renders it into
 # the LaunchAgent and the systemd unit, and `make run` binds `$SERVE_HOST`,
 # which defaults the same way (#151). This path did not, and it is the one that
@@ -353,7 +353,7 @@ args=(run "$REPO/src/main.ts" serve --port "$PORT" --interval "${CLAUDE_USAGE_IN
 # A config file is optional (single-machine setups have none); pass it iff present.
 [ -f "$REPO/claude-usage.json" ] && args+=(--config "$REPO/claude-usage.json")
 # Always passed. Were it ever empty, serve refuses `--host ""`; leaving the flag
-# out would get serve's own default, every interface.
+# out would bind loopback only and drop a CLAUDE_USAGE_HOST that says otherwise.
 args+=(--host "$BIND_HOST")
 
 # The server must outlive this hook process and the terminal the session runs

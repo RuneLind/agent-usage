@@ -712,6 +712,21 @@ describe("makeIngestLogger (the quiet serve tick)", () => {
     return { lines, log: tick, advance: (ms: number) => (nowMs += ms) };
   }
 
+  test("an unchanged opencode database prints no line of its own, and the heartbeat names it", () => {
+    const lines: string[] = [];
+    let nowMs = Date.parse("2026-08-03T09:00:00.000Z");
+    const log = makeIngestLogger(() => 1000, { now: () => nowMs, log: (l) => lines.push(l) });
+    const counts = { claude: 0, opencode: 0, opencodeSkipped: null, opencodePipeline: 0 };
+    log(counts);
+    nowMs += 60_000;
+    log({ ...counts, opencodeUnchanged: true });
+    expect(lines).toHaveLength(1);
+    nowMs += IDLE_INGEST_LOG_MS;
+    log({ ...counts, opencodeUnchanged: true });
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toEndWith("(1,000 total), opencode unchanged");
+  });
+
   test("a no-change tick logs NOTHING after the first line", () => {
     const h = harness();
     // The first tick after a restart always speaks — a human is looking then.

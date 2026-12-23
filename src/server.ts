@@ -317,6 +317,11 @@ export interface StartServerOptions {
    */
   hiddenProviders?: readonly string[];
   /**
+   * `config.allowedHosts` — dotted names a request may use as its `Host`,
+   * beside the names in `host`, which are always accepted.
+   */
+  allowedHosts?: readonly string[];
+  /**
    * Mirror file for the live heartbeat store, so a restart doesn't blank the
    * panel. Defaults to `DEFAULT_HEARTBEAT_PATH`; `null` disables persistence
    * (the tests, which must not read or write the repo's real `data/`).
@@ -486,10 +491,16 @@ export interface IngestCounts {
   opencodeSkipped: string | null;
   /**
    * Pipeline-ledger rows the opencode pass OFFERED (`OpencodeIngestResult.
-   * pipeline`) — routinely non-zero on a caught-up pass, because the overlap
-   * window re-offers rows the store already holds.
+   * pipeline`) — routinely non-zero on a caught-up pass that reads, because the
+   * overlap window re-offers rows the store already holds. 0 when the database
+   * was unchanged and not read.
    */
   opencodePipeline: number;
+  /**
+   * True when the opencode database was not opened because nothing about it had
+   * moved since the last complete pass. Set only then: it is not a skip.
+   */
+  opencodeUnchanged?: boolean;
 }
 
 /**
@@ -562,6 +573,7 @@ export function runIngest(store: SqliteStore, sources: IngestSources): IngestCou
     opencode: oc.added,
     opencodeSkipped: oc.skipped,
     opencodePipeline: oc.pipeline,
+    ...(oc.unchanged ? { opencodeUnchanged: true } : {}),
   };
 }
 
@@ -729,19 +741,20 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   // See `StartServerOptions.sourceBase`: handed to every transcript reader below
   // so none of them has to invent one.
   const sourceBase = opts.sourceBase;
-  // ABSENT means the default (every interface). PRESENT but naming no address —
+  // ABSENT means the default (loopback). PRESENT but naming no address —
   // `--host ""` from `SERVE_HOST=` rendering an empty <string> into the plist —
-  // is an error, not a default: falling back would answer "I could not read your
-  // bind address" by binding EVERY interface, including the LAN this option
-  // exists to keep off an unauthenticated database.
-  const hostSpec = opts.host ?? "0.0.0.0";
+  // is an error, not a default: an empty hostname reaches `Bun.serve` as EVERY
+  // interface, and falling back would hide that the setting could not be read.
+  const hostSpec = opts.host ?? "127.0.0.1";
   const hosts = parseHostList(hostSpec);
   if (hosts.length === 0) {
     throw new Error(
       `--host ${JSON.stringify(hostSpec)} names no address; ` +
-        "give one address or a comma list (omit it entirely for 0.0.0.0)",
+        "give one address or a comma list (omit it entirely for 127.0.0.1)",
     );
   }
+  // A name the operator binds is one the dashboard is opened under.
+  const allowedHosts = [...(opts.allowedHosts ?? []), ...hosts];
   const port = opts.port ?? 8787;
   // `port: 0` asks the OS to pick, and it picks PER LISTENER — two hosts would
   // land on two different ports, making the single `port` this returns a lie for
@@ -1318,7 +1331,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
         port,
         hostname,
         fetch: (req) =>
-          handleRequest(req, routes).catch(
+          handleRequest(req, routes, allowedHosts).catch(
             (err) => json({ error: String(err?.message ?? err) }, 500),
           ),
       }));

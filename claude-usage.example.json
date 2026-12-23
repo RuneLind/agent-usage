@@ -8,6 +8,7 @@
   "opencodeReportedUSD": { "2026-09": { "usd": 214, "at": "2026-09-24T14:00" } },
   "fableWeeklyOffsetUSD": 1098,
   "hiddenProviders": [],
+  "allowedHosts": [],
   "hostAliases": {
     "example-mini": "mac",
     "example-laptop": "macpro"

@@ -291,6 +291,16 @@ still admits only the configured labels on any run that carries a config.
   own id as `agent_id`: an opencode subagent is a separate `session` row where a
   Claude subagent shares its parent's session id. Consequence: the session list
   shows one row per root, not per opencode session.
+- **A fork's copies are skipped** (`isForkCopy`). opencode forks a session by
+  copying its messages under new ids with `time.created` kept, so a message
+  created strictly before its own session is a copy whose tokens the original
+  already counted. The rule is the pipeline's (see
+  [opencode merges](#opencode-merges-markers-v23)) and holds for `message` and
+  `session_message`. The reader returns the copies as `forkCopies`; the ingest
+  ignores them. **It does not look for the original**: if opencode deleted the
+  original session before any ingest read it, the copy is the only record of
+  that spend and it is not counted (0 such cases on 2026-12-23). Rows stored before the rule are removed by the script under
+  [Fork copies](#fork-copies).
 - **`source_file` is the absolute opencode.db path.** `assertStorableKey` demands
   an absolute key on any store carrying a path base, and — since the config
   floor — a key that sits under one of the directories the run is actually
@@ -343,7 +353,8 @@ still admits only the configured labels on any run that carries a config.
   spend is filed under its root, so it is not a session on this dashboard.
   `created_at` is written once and never rewritten.
 
-  **Read unconditionally, every pass, decoupled from the row watermark.** A
+  **Read whole on every pass that opens the database, decoupled from the row
+  watermark** (an [unchanged database](#the-opencode-write-pass) is not opened). A
   title edit does not bump `message.time_updated`, so the cursor cannot see one:
   titles scoped to the rows a pass emitted would make "latest wins" mean "latest
   wins inside the one-hour overlap window", and a session retitled after its
@@ -399,6 +410,16 @@ still admits only the configured labels on any run that carries a config.
   Claude ingest down with it. There is **no `immutable=1` fallback** — it would
   open a cleanly-closed database and also return torn reads from one opencode is
   actively writing.
+- **An unchanged database is not opened.** After a pass whose usage, file-touch
+  and pipeline reads all succeeded, the process remembers the size, mtime and
+  inode of the file and its `-wal`, the header of its `-shm`, plus the host, the
+  repo-key inputs and the stored watermark. The `-shm` header is what SQLite
+  rewrites to show a commit to readers, after the `-wal` already has its final
+  size and mtime. While they all match, a pass returns `unchanged` (not
+  `skipped`), logs no warning, and a tick line that prints anyway carries
+  `, opencode unchanged`. The first pass after a start always reads. After a
+  failed file-touch or pipeline read the next pass reads again, from the advanced
+  watermark minus the one-hour overlap; older rows it missed need the backfill.
 - **The counters are per provider.** `ingest`/`sync` print `Claude message rows`
   and `opencode message rows` separately, and always print an opencode line —
   `no database configured` and `SKIPPED — <reason>` included, because "not
@@ -421,6 +442,33 @@ still admits only the configured labels on any run that carries a config.
 - **opencode rows do not move the `/api/limits` invalidation mark.**
   `upsert` bumps `oldestWriteMs` only for Claude rows; the cached hours it drops
   hold Claude spend, which an opencode row cannot be in.
+
+#### Fork copies
+
+`scripts/delete-fork-copies.ts` lists the copies stored before the reader
+skipped them, each with the original it repeats, and deletes them with
+`--delete`. Deploy the skipping reader first.
+
+```bash
+make delete-fork-copies                  # prints the plan; safe while serve runs
+make stop && make backup
+make delete-fork-copies ARGS=--delete    # refused while serve holds the database
+make start
+```
+
+It reads which messages are copies from the configured `opencodeDb`: `messages`
+stores no session creation time. A copy is deleted only while its original is
+stored: another stored row that is not a copy itself, from another opencode
+session, with the same timestamp, model, host and five token counts. One
+original covers one copy per fork. A copy with no such match is listed and kept.
+That does not mean its original is gone: a copy taken while the original call
+still ran has other token counts than the finished original, and an original
+whose session opencode has since deleted is stored but not looked for.
+Deleting changes `messages` only; `/metrics` counts Claude rows, so no
+Prometheus counter falls. On the 2026-12-23 databases it lists 168 rows
+($35.79) and keeps one row with 0 tokens, copied from a call that was still
+running. A second run finds nothing more to delete. A `--db` that is missing or
+is not a dashboard database is refused by its path, and nothing is created.
 
 #### Known, and deliberately not handled
 
@@ -1065,11 +1113,10 @@ make backfill-session-files ARGS="--replace"
 (by op), rows whose values change (split into `n` up/down, span narrowed/widened,
 and `refs` up/down, so a sum bug stands out as a wave of `n up`), rows inserted,
 and sessions skipped by reason. Before that, the shared prologue reads the cursor
-table read-only too; its read-write fallback never fires on Bun 1.3.14, because
-the error comes at the first query rather than at open. So both runs exit 1 on a
-WAL database without its `-wal`/`-shm` sidecars: production after a clean
-shutdown of every connection, or a `cp` copy. A `VACUUM INTO` copy is in
-rollback-journal mode and works.
+table read-only too. On a WAL database without its `-wal`/`-shm` sidecars
+(production after a clean shutdown of every connection, or a `cp` copy) that read
+falls back to a read-write open, which creates the sidecars and writes no rows,
+so both runs work there.
 
 The real run prints the same plan, then the rows it applied (by `changes()`)
 beside planned minus the rows of sessions skipped under the lock. The two are not
@@ -1124,7 +1171,9 @@ tree, three runs each interleaved: median **1,151 / 1,222 ms** before and
 **1,318 / 1,300 ms** after — **~+120 ms per 200 files cold**, and that is the
 worst case, because the production tick reads only appended bytes. The opencode
 half's per-tick cost is measured separately against the live 30,652-part
-database, because it is paid on EVERY tick whether or not anything changed:
+database, because every tick that opens the database pays it, however few rows
+are new (at the time that was every tick; an unchanged database is now not
+opened):
 **1.4 ms** for a caught-up window (against 8.2 ms for the usage read at the same
 watermark), and 322 ms for a full read. Before the windowed join it was
 **59.9 ms** caught-up — the plan was `SCAN p` with the window applied after the
