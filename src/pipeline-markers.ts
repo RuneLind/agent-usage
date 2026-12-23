@@ -346,9 +346,16 @@ export const PIPELINE_MARKERS_VERSION = 43;
  * squash-pr-message's four-form list, and three the "no CI" reviewer cue
  * (both code-reviewer agents, squash-pr-message). No phrase, regex or count
  * moves.
+ *
+ * 4a3b3bd → d6f47c3 (v43): claude-skills #68. A leading `# verify:` line on any
+ * Bash command states a verify line, the rules name that channel first, and the
+ * `# gate:` line is the first line after any `# verify:` lines. Eleven anchors
+ * and clauses re-pinned; three clauses added (the scope and the new word two
+ * tied lines need, and the gate line's place in both mandate files). No count
+ * moves.
  */
 export const PIPELINE_MARKERS_SOURCE =
-  "claude-skills global/CLAUDE.md + review-floor/SKILL.md + fable-orchestrate/SKILL.md @ 4a3b3bd";
+  "claude-skills global/CLAUDE.md + review-floor/SKILL.md + fable-orchestrate/SKILL.md @ d6f47c3";
 
 /**
  * THE MEASUREMENTS, all taken 2026-08-07 over the local transcript corpus

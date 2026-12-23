@@ -174,11 +174,11 @@
       "anchors": [
         {
           "file": "global/CLAUDE.md",
-          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line, the user reads*: the merge command's first line `# gate: <line>` for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (verify-pass line, ceremony check, class check, rebuild check, a split check away from a merge), except that a verify-pass line, or its skip, may instead open an opus-implementer launch's prompt as `# verify: <line>` (only leading lines count; blank lines between them are allowed)."
+          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, class check, rebuild check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
         },
         {
           "file": "review-floor/SKILL.md",
-          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line, the user reads*: the merge command's first line `# gate: <line>` for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (verify-pass line, ceremony check, class check, rebuild check, a split check away from a merge), except that a verify-pass line, or its skip, may instead open an opus-implementer launch's prompt as `# verify: <line>` (only leading lines count; blank lines between them are allowed)."
+          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, class check, rebuild check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
         }
       ],
       "expectCount": 19,
@@ -192,11 +192,11 @@
       "anchors": [
         {
           "file": "global/CLAUDE.md",
-          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line, the user reads*: the merge command's first line `# gate: <line>` for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (verify-pass line, ceremony check, class check, rebuild check, a split check away from a merge), except that a verify-pass line, or its skip, may instead open an opus-implementer launch's prompt as `# verify: <line>` (only leading lines count; blank lines between them are allowed)."
+          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, class check, rebuild check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
         },
         {
           "file": "review-floor/SKILL.md",
-          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line, the user reads*: the merge command's first line `# gate: <line>` for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (verify-pass line, ceremony check, class check, rebuild check, a split check away from a merge), except that a verify-pass line, or its skip, may instead open an opus-implementer launch's prompt as `# verify: <line>` (only leading lines count; blank lines between them are allowed)."
+          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, class check, rebuild check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
         }
       ],
       "expectCount": 19,
@@ -412,11 +412,11 @@
       "anchors": [
         {
           "file": "global/CLAUDE.md",
-          "text": "Its result is stated in assistant prose (or as a leading `# verify:` line on an opus-implementer launch, per the channel rule) as *\"verify pass (<scope> fix round N batch B, K items): X findings, D defects (I injected) — red→green Y/Y — <disposition>\"*, where `<scope>` is the PR (its URL or `<repo> #<n>`), the branch (`<owner>/<repo>@<branch>`), or the slice, as one token such as `P3` (keep a digit in it: the ledger reads a digitless token as a weak scope), `batch B` appears only when the set has more than 3 findings, and K is the number of findings this round — or this batch, when the set runs in batches — set out to fix, at most 3 (D is the count of findings that are a production defect or an inert fix — state `0 defects` explicitly, never omit the slot; I = how many of those D the fix round itself introduced, the injection rate's numerator since markers v15 — a defect that was already on main counts in D, not in I; append \"(Z existence)\" to the tally when any red was existence-only)."
+          "text": "Its result is stated as a leading `# verify:` line on a Bash command, or in assistant prose (the channel rule) as *\"verify pass (<scope> fix round N batch B, K items): X findings, D defects (I injected) — red→green Y/Y — <disposition>\"*, where `<scope>` is the PR (its URL or `<repo> #<n>`), the branch (`<owner>/<repo>@<branch>`), or the slice, as one token such as `P3` (keep a digit in it: the ledger reads a digitless token as a weak scope), `batch B` appears only when the set has more than 3 findings, and K is the number of findings this round — or this batch, when the set runs in batches — set out to fix, at most 3 (D is the count of findings that are a production defect or an inert fix — state `0 defects` explicitly, never omit the slot; I = how many of those D the fix round itself introduced, the injection rate's numerator since markers v15 — a defect that was already on main counts in D, not in I; append \"(Z existence)\" to the tally when any red was existence-only)."
         },
         {
           "file": "review-floor/SKILL.md",
-          "text": "Its result is stated in assistant prose (or as a leading `# verify:` line on an opus-implementer launch, per the channel rule) as a ledger-parsed line, with the red→green tally riding INSIDE it: *\"verify pass (<scope> fix round N batch B, K items): X findings, D defects (I injected) — red→green Y/Y — <disposition>\"*, where `<scope>` is the PR (its URL or `<repo> #<n>`), the branch (`<owner>/<repo>@<branch>`), or the slice, as one token such as `P3` (keep a digit in it: the ledger reads a digitless token as a weak scope), `batch B` appears only when the set has more than 3 findings, and K is the number of findings this round — or this batch, when the set runs in batches — set out to fix, at most 3 (same `gate-verify` marker; **D is the count of findings that are a production defect or an inert fix — state `0 defects` explicitly, never omit the slot; I = how many of those D the fix round itself introduced, the injection rate's numerator since markers v15 — a defect that was already on main counts in D, not in I (round-11 R11-5, 2026-09-28: D mixed injected and pre-existing defects, so the rate overstated injection)**: round 9 measured 217/218 verified rounds returning findings, so the findings count cannot say whether the remedy injected anything, and the ledger reads the injection rate as rounds with D > 0 over rounds carrying the slot — markers v12, 2026-09-10; a line whose disposition is `pending`/`dispatching` mints nothing)."
+          "text": "Its result is stated as a leading `# verify:` line on a Bash command, or in assistant prose (the channel rule) as a ledger-parsed line, with the red→green tally riding INSIDE it: *\"verify pass (<scope> fix round N batch B, K items): X findings, D defects (I injected) — red→green Y/Y — <disposition>\"*, where `<scope>` is the PR (its URL or `<repo> #<n>`), the branch (`<owner>/<repo>@<branch>`), or the slice, as one token such as `P3` (keep a digit in it: the ledger reads a digitless token as a weak scope), `batch B` appears only when the set has more than 3 findings, and K is the number of findings this round — or this batch, when the set runs in batches — set out to fix, at most 3 (same `gate-verify` marker; **D is the count of findings that are a production defect or an inert fix — state `0 defects` explicitly, never omit the slot; I = how many of those D the fix round itself introduced, the injection rate's numerator since markers v15 — a defect that was already on main counts in D, not in I (round-11 R11-5, 2026-09-28: D mixed injected and pre-existing defects, so the rate overstated injection)**: round 9 measured 217/218 verified rounds returning findings, so the findings count cannot say whether the remedy injected anything, and the ledger reads the injection rate as rounds with D > 0 over rounds carrying the slot — markers v12, 2026-09-10; a line whose disposition is `pending`/`dispatching` mints nothing)."
         }
       ],
       "expectCount": 3,
@@ -815,19 +815,19 @@
       "text": "The ledger credits a branch form only through a PR head it names, or one a rename in the same session gave it (markers v41), so `@<sha>`, `@uncommitted` and a base branch no head names take no merge, `local/` takes none on any ref, and a target line in the brief's leading block that it cannot read credits nothing and opens no other reading of the brief (markers v37)."
     },
     {
-      "name": "the # verify: channel is a statement the ledger parses and the hook reads, not shown rendered (global, v40, E8; VERIFY_COMMENT_RE)",
+      "name": "the # verify: channel: a leading line on any Bash command, in an earlier message than the launch; a scope its own brief names, and a new word when two share scope and tally (global, v43; VERIFY_COMMENT_RE)",
       "file": "global/CLAUDE.md",
-      "text": "A `# verify:` line is a statement too, on an opus-implementer launch only (on any other agent type it is not), though the user does not see it rendered in Claude Code's default view, which shows an Agent call's description, not its prompt: the ledger parses it and the verify gate (`~/.claude/skills/hooks/verify-gate-deny.sh`) reads it."
+      "text": "A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command. The command line is the statement, not a copy — the user reads it on the rendered command, the hook enforces it and the ledger parses it (a prose duplicate is not required). Run it in an EARLIER message than the launch it clears, never beside it (`verify-gate-deny.sh` holds the launch). Prefer it to prose between tool calls, which can be stored as a paraphrase and lost. A line's scope is one its own brief names (URL, `<repo> #<n>`, branch or a token with a digit); of two lines with one scope and tally, the later adds a new word, never first (`merging page-3`, `page correction, page-3`)."
     },
     {
-      "name": "the # verify: channel, on an opus-implementer launch only (review-floor, v40, E8; IMPLEMENTER_AGENT_TYPES)",
+      "name": "the # verify: channel: on a Bash command, and on an opus-implementer launch only (review-floor, v43; VERIFY_COMMENT_RE, IMPLEMENTER_AGENT_TYPES)",
       "file": "review-floor/SKILL.md",
-      "text": "A `# verify:` line is a statement too (markers v40, round-20 E8), on an opus-implementer launch only: the ledger mints it and the verify gate above reads it, though the user does not see it rendered, because in its default view Claude Code shows an Agent call's description and not its prompt."
+      "text": "A `# verify:` line on a Bash command is a statement (markers v43), whatever the command's result, and the user reads it on the rendered command: the ledger mints it and the verify gate above reads it. Run the command in an EARLIER message than the launch, never beside it, and prefer it to prose between tool calls, which Claude Code can store only as a paraphrase, so that neither reads the line. The same line may open an opus-implementer launch's prompt (markers v40), but no other agent type's, and there the user does not see it rendered."
     },
     {
-      "name": "verify gate: what answers a hand-back is what the ledger mints (review-floor, v40, E3; test/fixtures/verify-answer-cases.json)",
+      "name": "verify gate: what answers a hand-back is what the ledger mints (review-floor, v43; test/fixtures/verify-answer-cases.json)",
       "file": "review-floor/SKILL.md",
-      "text": "*What answers it:* exactly what the ledger mints as the verify line — the stated line or a skip with its reason filled in (`verify pass skipped: comments only`, or the bracketed skip with its scope, item count and reason filled in), in prose in a message before the launch, or as `# verify: <line>` at the top of an opus-implementer launch's prompt; never a `# gate:` line on a command, a promise, or a `# verify:` line on a launch of any agent type other than opus-implementer."
+      "text": "*What answers it:* exactly what the ledger mints as the verify line — the stated line or a skip with its reason filled in (`verify pass skipped: comments only`, or the bracketed skip with its scope, item count and reason filled in), as a leading `# verify: <line>` on a Bash command or in prose, either in a message before the launch, or as `# verify: <line>` at the top of an opus-implementer launch's prompt; never a `# gate:` line on a command or a `# verify:` line under it, a promise, or a `# verify:` line on a launch of any agent type other than opus-implementer."
     },
     {
       "name": "the # verify: channel is never on a review or verify brief (global, v40, E8; VERIFY_COMMENT_RE)",
@@ -840,29 +840,29 @@
       "text": "A template is not a statement: the hook refuses a line that still holds one of the template's own unfilled slots (`<scope>`, `<scope of the pass>`, `round N`, `batch B`, `K items`, `N/M`, `X findings`, `D defects`, `(I injected)`, `Y/Y`, `<why>`, `<disposition>`) where it reads that slot; the same words in a filled reason or disposition are prose, and a slot inside a code span is quoted. A filled line is what answers: fill every slot, and do not rely on the guard to catch a half-filled line, because it does not read every position (the known gaps are tracked in claude-usage #329)."
     },
     {
-      "name": "the # verify: channel in the campaign's channel paragraph (fable-orchestrate, v40, E8; IMPLEMENTER_AGENT_TYPES)",
+      "name": "the # verify: channel in the campaign's channel paragraph (fable-orchestrate, v43; VERIFY_COMMENT_RE, IMPLEMENTER_AGENT_TYPES)",
       "file": "fable-orchestrate/SKILL.md",
-      "text": "Lines not tied to a merge — verify pass, rebuild check, class check, stop rule — stay in assistant prose, except that a verify-pass line, or its skip, may instead open an opus-implementer launch's prompt as `# verify: <line>`."
+      "text": "Lines not tied to a merge — rebuild check, class check, stop rule — stay in assistant prose. A verify-pass line, or its skip, is best stated as a leading `# verify: <line>` on a Bash command (review-floor's channel rule), and may open an opus-implementer launch's prompt. Writing any of them into a wiki-log entry, a squash-message body or a `# gate:` line is a **copy, not the statement**, as is a `# verify:` line under a leading `# gate:` line, and a `# verify:` line on any other agent type states nothing."
     },
     {
-      "name": "the round's close: stated as a ledger-parsed line, in prose or as a leading # verify: line on an opus-implementer launch (fable-orchestrate, v40 fix round 2 batch 4, re-pinned in fix round 3; VERIFY_COMMENT_RE)",
+      "name": "the round's close: stated as a leading # verify: line on a Bash command in an earlier message, or in prose (fable-orchestrate, v43; VERIFY_COMMENT_RE)",
       "file": "fable-orchestrate/SKILL.md",
-      "text": "The round's close is **stated as a ledger-parsed line** (in assistant prose, or as a leading `# verify: <line>` on an opus-implementer launch, per the channel rule), red→green tally riding inside it"
+      "text": "The round's close is **stated as a ledger-parsed line** (as a leading `# verify: <line>` on a Bash command in an earlier message than the next launch, never beside it, or in assistant prose, per the channel rule), red→green tally riding inside it"
     },
     {
-      "name": "ship-pr: the verify line in prose or as a leading # verify: line on an opus-implementer launch (v40 fix round 2 batch 4; VERIFY_COMMENT_RE)",
+      "name": "ship-pr: the verify line as a leading # verify: line on a Bash command, or in prose (v43; VERIFY_COMMENT_RE)",
       "file": "ship-pr/SKILL.md",
-      "text": "State the result in assistant prose, or as a leading `# verify: <line>` on an opus-implementer launch (the `review-floor` channel rule), as the ledger-parsed line:"
+      "text": "State the result as a leading `# verify: <line>` on a Bash command in an earlier message than the next launch, never beside it, or in assistant prose (the `review-floor` channel rule), as the ledger-parsed line:"
     },
     {
-      "name": "the copy rule: every other tool call is a copy except a leading # verify: line on an opus-implementer launch, and a verify clause in a # gate: line is a copy (global, v40 fix round 3 channel sweep; VERIFY_COMMENT_RE, IMPLEMENTER_AGENT_TYPES)",
+      "name": "the copy rule: every other tool call is a copy except a leading # verify: line, and one inside or under a # gate: line is a copy (global, v43; VERIFY_COMMENT_RE)",
       "file": "global/CLAUDE.md",
-      "text": "Writing the line into a wiki-log entry, a squash-message body, or any other tool call is a copy, not the statement, with one exception: a leading `# verify:` line on an opus-implementer launch states a verify-pass line or its skip. A verify clause written inside a `# gate:` line on a merge command is a copy too."
+      "text": "Writing the line into a wiki-log entry, a squash-message body, or any other tool call is a copy, not the statement, except a leading `# verify:` line as above. A verify clause inside a leading `# gate:` line, or a `# verify:` line under it, is a copy too."
     },
     {
-      "name": "the copy rule: every other tool call is a copy except a leading # verify: line on an opus-implementer launch, and a verify clause in a # gate: line is a copy (review-floor, v40 fix round 3 channel sweep; VERIFY_COMMENT_RE, IMPLEMENTER_AGENT_TYPES)",
+      "name": "the copy rule: every other tool call is a copy except a leading # verify: line, and one inside or under a # gate: line is a copy (review-floor, v43; VERIFY_COMMENT_RE)",
       "file": "review-floor/SKILL.md",
-      "text": "Writing the line into a wiki-log entry, a squash-message body, or any other tool call is a copy, not the statement, with one exception: a leading `# verify:` line on an opus-implementer launch states a verify-pass line or its skip. A verify clause written inside a `# gate:` line on a merge command is a copy too."
+      "text": "Writing the line into a wiki-log entry, a squash-message body, or any other tool call is a copy, not the statement, except a leading `# verify:` line as above. A verify clause inside a leading `# gate:` line, or a `# verify:` line under it, is a copy too."
     },
     {
       "name": "a branch renamed before its review; the ledger follows only a same-session, same-repo git branch -m/-M/--move that ran (global, v41, renamedBranches and the branch-rename kind)",
@@ -918,6 +918,21 @@
       "name": "CI run: the squash gate tells a dispatched reviewer for a repo with no CI too (squash-pr-message, #342 item 5)",
       "file": "squash-pr-message/SKILL.md",
       "text": "is told so in its brief, as it is for a repo with no CI;"
+    },
+    {
+      "name": "a line carries a scope its own brief names, and of two with one scope and tally the later holds a new word (review-floor, v43; separateVerifyLines)",
+      "file": "review-floor/SKILL.md",
+      "text": "Each line carries a scope its own brief names: its target as a URL, `<repo> #<n>` or `<owner>/<repo>@<branch>`, or a token with a digit that the brief's opening holds (`how-we-build-1`). A token no brief holds leaves the pass silent in the ledger. When two lines then share scope, round and tally, the later one holds a word the earlier one lacks, such as the page or file it checked: a text already stated answers nothing unless a new pass has come back since. Put that word right after the first words of the disposition or the skip reason, before any punctuation (`— merging page-3`, `: docs only page-3`); only `page correction` keeps first place and takes a comma (`— page correction, page-3`)."
+    },
+    {
+      "name": "the gate line is the first line after any # verify: lines (global, v43)",
+      "file": "global/CLAUDE.md",
+      "text": "REFUSES any `gh pr merge` whose first line after any `# verify:` lines is not `# gate: <the gate line>` unless a prior turn's prose already states it"
+    },
+    {
+      "name": "the gate line is the first line after any # verify: lines (review-floor, v43)",
+      "file": "review-floor/SKILL.md",
+      "text": "REFUSES any `gh pr merge` whose first line after any `# verify:` lines is not `# gate: <the gate line>` unless a prior turn's prose already states it"
     }
   ]
 }

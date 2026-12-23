@@ -936,5 +936,5 @@ contiguous.
   `pass` (a verify launch at `sec`, handed back at `back`, absent when no
   hand-back is recorded; `text` is the full brief).
 - Stored rows: a `--force` re-walk adds the Bash rows. The equal-tally rule needs
-  no rebuild. `PIPELINE_MARKERS_SOURCE` and the rule-text anchors do not move
-  here: the rule text changes in claude-skills.
+  no rebuild. The rule text changed in claude-skills #68 (`d6f47c3`), and
+  `PIPELINE_MARKERS_SOURCE` and the anchors in `gate-shapes.json` pin it there.
