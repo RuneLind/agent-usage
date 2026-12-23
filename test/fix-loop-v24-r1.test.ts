@@ -239,6 +239,12 @@ describe("item 11: verify-unstated", () => {
   const flags = (reviews: LedgerReview[], verify: ReturnType<typeof sv>[]) =>
     silenceFlags([], reviews, verify, []).filter((f) => f.kind === "verify-unstated").map((f) => f.timestamp);
 
+  test.each([
+    "Adversarial verify of acme #12 fix round 2",
+    "Adversarial scoped verify of acme #12 fix round 2 batch 1",
+  ])("a missing answer raises verify-unstated for %s", (open) => {
+    expect(flags([review("a", 0, brief(URL_A, open))], [])).toEqual([at(0)]);
+  });
   test("two launches on one target within 120 s are one", () => {
     expect(flags([review("a", 0, brief(URL_A)), review("b", 60, brief(URL_A))], [])).toEqual([at(0)]);
     expect(flags([review("a", 0, brief(URL_A)), review("b", 60, brief(URL_A))], [sv(line(""), 300)])).toEqual([]);

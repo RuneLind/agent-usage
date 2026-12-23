@@ -73,6 +73,7 @@ import {
   normalizeFixLoopText,
   leadingTargetBlock,
   TARGET_DECLARES_NOTHING,
+  LEGACY_VERIFY_TEMPLATE_OPEN_RE,
   VERIFY_TEMPLATE_OPEN_RE,
   type FixLoopStatement,
 } from "./pipeline-ledger";
@@ -93,7 +94,7 @@ import { dirname, join } from "node:path";
  * current one — is in `docs/pipeline-markers-changelog.md`. A bump adds its
  * entry there.
  */
-export const PIPELINE_MARKERS_VERSION = 43;
+export const PIPELINE_MARKERS_VERSION = 44;
 
 /**
  * The other end of the contract, pinned to a commit — PROVENANCE, not the alarm.
@@ -1206,7 +1207,7 @@ export function legacyReviewLaunchPrompt(prompt: string): boolean {
   // The E4 openers (`Fresh verifier`) are not read here (ruling N7): they
   // widen `silenceFlags`' verify launches only, never review credit.
   const brief = afterTargetLines(prompt.slice(0, MAX_MARKER_TEXT_LEN));
-  if (VERIFY_TEMPLATE_OPEN_RE.test(brief)) return true;
+  if (LEGACY_VERIFY_TEMPLATE_OPEN_RE.test(brief)) return true;
   const head = brief.slice(0, REVIEW_PROMPT_HEAD);
   if (NOT_A_REVIEW_RE.test(briefSubject(head)) || actsOnFindings(head)) return false;
   const targeted = leadingTargetBlock(prompt.slice(0, MAX_MARKER_TEXT_LEN)).refs.length > 0;

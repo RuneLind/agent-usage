@@ -3756,6 +3756,17 @@ describe("v22: the declared review target (round-12 R12-4)", () => {
     expect(refsOf("Review target: the local branch\nReview muninn #5.")).toEqual([[null, "="]]);
   });
 
+  test("the scoped verify opener counts after the reviewer cut-off and preserves the v34 rules", () => {
+    const open = "Adversarial scoped verify of acme #12 fix round 2 batch 1";
+    const prompt = `Review target: https://github.com/o/acme/pull/12\n\n${open}`;
+    expect(refsOf(prompt, "general-purpose")).toEqual([[12, "=o/acme"]]);
+    expect(refsOf(prompt, "opus-implementer")).toEqual([]);
+    expect(isReviewLaunchPrompt(`> ${open}`)).toBe(false);
+    expect(isReviewLaunchPrompt("Adversarial scoped verify of unrelated text")).toBe(false);
+    expect(legacyReviewLaunchPrompt(prompt)).toBe(false);
+    expect(legacyReviewLaunchPrompt(prompt.replace(" scoped", ""))).toBe(true);
+  });
+
   test("the verify template's opening makes a review launch; a role opener no longer does (v35, D6)", () => {
     // The synthetic acceptance launch: a general-purpose brief that opens with
     // the template, with no target line.

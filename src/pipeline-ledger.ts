@@ -4189,6 +4189,14 @@ export function leadingTargetBlock(text: string): { refs: string[]; lines: strin
   return { refs, lines: block, rest: lines.slice(i).join("\n") };
 }
 
+function verifyTemplateOpenRe(allowScoped: boolean): RegExp {
+  const prefix = allowScoped ? "Adversarial(?: scoped)?" : "Adversarial";
+  return new RegExp(
+    String.raw`^[ \t*_]*(?:${prefix} verify of (?:${VERIFY_ROUND_SCOPE}|[A-Za-z][\w-]{0,40}[ \t]+)?fix round|Scoped verify pass|Closing verify pass)\b`,
+    "i",
+  );
+}
+
 /**
  * The verify-brief template's opening (skills `review-floor/SKILL.md`): the
  * brief's first line after its leading target block, emphasis allowed. A brief
@@ -4201,12 +4209,12 @@ export function leadingTargetBlock(text: string): { refs: string[]; lines: strin
  * batch 2: the template names the verify line's scope before the round
  * (`Adversarial verify of P3 fix round 2 batch 1 on …`) — the line's own scope
  * grammar, or one bare word — so a strong slice scope is named in the opening
- * `silenceFlags` reads. The scopeless opening still reads.
+ * `silenceFlags` reads. The scopeless opening still reads. v44 also takes
+ * `Adversarial scoped verify of …` (#4).
  */
-export const VERIFY_TEMPLATE_OPEN_RE = new RegExp(
-  String.raw`^[ \t*_]*(?:Adversarial verify of (?:${VERIFY_ROUND_SCOPE}|[A-Za-z][\w-]{0,40}[ \t]+)?fix round|Scoped verify pass|Closing verify pass)\b`,
-  "i",
-);
+export const VERIFY_TEMPLATE_OPEN_RE = verifyTemplateOpenRe(true);
+// The pre-cut-off classifier keeps the v34 wording on historical replays.
+export const LEGACY_VERIFY_TEMPLATE_OPEN_RE = verifyTemplateOpenRe(false);
 
 /**
  * A VERIFY LAUNCH's opening for `silenceFlags`: the template, or the two E4
