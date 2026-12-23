@@ -2271,7 +2271,7 @@ export const notHookRefused = (alias: string): string =>
 /**
  * The review launches whose brief can be a verify pass: a superset of the two
  * openings `readVerifyLines` applies. The session read and the launch read both
- * use it, so a session with such a launch in the window is read whole.
+ * use it, so a session with such a launch in the window is loaded with its merges.
  */
 const maybeVerifyBrief = (alias: string): string =>
   `${alias}.kind = 'review-launch' AND (${alias}.quote LIKE '%verif%' OR ${alias}.quote LIKE '%fix%round%')`;
@@ -6537,22 +6537,10 @@ export class SqliteStore
       iso(sinceMs - 14 * DAY),
       untilSql(NUMBERLESS_MERGE_REACH_BEFORE_MS + windowMs),
     );
-    // 4. ...and every session holding a merge event of a PR number those
-    //    sessions name: the cross-session absorb reads one PR across
-    //    sessions, so a window must load the PR's other sessions to give a
-    //    row the state, gates and reviews the open-ended run gives it.
-    const first = [...new Set([...byEvent, ...byConfirm, ...numberless])];
-    const firstPrs = first.length
-      ? (this.db
-          .query(
-            `SELECT DISTINCT pr_number AS n FROM pipeline_merge_event
-              WHERE pr_number IS NOT NULL AND session_id IN (${first.map(() => "?").join(", ")})`,
-          )
-          .all(...(first as never[])) as { n: number }[]).map((r) => r.n)
-      : [];
-    // 5. Every session with a verify line or a verify launch in the window (a
-    //    day of margin on both ends): whether a line opens a round depends on
-    //    the passes, lines and merges of its session before it, however old.
+    // 4. A verify line or a verify launch in the window: whether a line opens
+    //    a round depends on its session's passes, lines and merges before it,
+    //    however old. A day of margin on both ends, since these bounds compare
+    //    strings (see `DAY` above).
     const winFrom = iso(sinceMs - DAY);
     const winTo = untilSql(DAY);
     const byVerify = sessionsOf(
@@ -6562,7 +6550,22 @@ export class SqliteStore
       winFrom,
       winTo,
     );
-    const sessionIds = [...new Set([...first, ...byPr(firstPrs), ...byVerify])].sort();
+    // 5. ...and every other session holding a merge event of a PR number those
+    //    sessions (1 to 4) name: the cross-session absorb reads one PR across
+    //    sessions, so without them a compose here can stand as a merge the
+    //    open-ended run gives to another session, and a merge decides which
+    //    verify skips are one. One step only: the PRs that the sessions this
+    //    adds name are not followed further.
+    const first = [...new Set([...byEvent, ...byConfirm, ...numberless, ...byVerify])];
+    const firstPrs = first.length
+      ? (this.db
+          .query(
+            `SELECT DISTINCT pr_number AS n FROM pipeline_merge_event
+              WHERE pr_number IS NOT NULL AND session_id IN (${first.map(() => "?").join(", ")})`,
+          )
+          .all(...(first as never[])) as { n: number }[]).map((r) => r.n)
+      : [];
+    const sessionIds = [...new Set([...first, ...byPr(firstPrs)])].sort();
 
     const base = this.ledgerInputForSessions(sessionIds, {
       ...opts,
@@ -6578,8 +6581,9 @@ export class SqliteStore
     // a row moved to its merge's window keeps a verify line stated before its
     // compose, and a launch just before `until` sees a statement just after
     // it. A silence is a fact about one session's launches, statements and
-    // merges (`silenceFlags`), so a session read whole is read exactly as the
-    // open-ended run reads it. The evidence sessions are the loaded ones and
+    // merges (`silenceFlags`), and the merges' states can also depend on another
+    // session holding the same PR, which source 5 loads for every session of
+    // sources 1 to 4. The evidence sessions are the loaded ones and
     // the sessions of every review launch loaded. The counts (`verifyRounds`,
     // the class and rebuild checks) stay the window's own statements: the
     // ledger cuts them.

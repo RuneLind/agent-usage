@@ -2943,7 +2943,9 @@ describe("parseVerifyStatements", () => {
         inertFixes: null,
         // ...and predates the v15 injected slot, so it states no I.
         injected: null,
+        injectedStated: null,
         disposition: "— red→green 7/7 (2 existence) — fixed.".slice(0, 60).toLowerCase(),
+        head: [],
         words: ["red", "green", "7", "7", "2", "existence", "fixed"],
         opensLine: true,
         opensSentence: true,

@@ -21,7 +21,7 @@ import {
   newPipelineScanState,
   pipelineEventsFromEntry,
 } from "../src/pipeline-markers";
-import { buildPipelineLedger, dedupVerifyStatements, parseVerifyStatements, silenceFlags } from "../src/pipeline-ledger";
+import { buildPipelineLedger, dedupVerifyStatements, parseVerifyStatements, readVerifyLines, silenceFlags } from "../src/pipeline-ledger";
 import { SqliteStore } from "../src/store";
 import cases from "./fixtures/verify-answer-cases.json";
 import fanout from "./fixtures/verify-fanout-cases.json";
@@ -416,6 +416,47 @@ describe("the Bash channel and separate lines (v43)", () => {
     expect(ledgerOf(entries, backs, since).ledger.compliance.verifyRounds).toBe(1);
   });
 
+  // The compose of #5 is no merge of this session once the session that merged #5
+  // is loaded, so the two skips are one and both passes still wait on day 20.
+  test.each([["no launch"], ["a verify launch"]])("a PR composed here and merged in another session, with %s in the window", (which) => {
+    const since = 20 * DAY - 60;
+    const entries = [
+      pass("a", 0), pass("b", 150), said("s0", 280, "verify pass skipped: comments only"),
+      bash("c", `${GATE}\npbcopy <<'EOF'\nAdd the thing (#5)\n\nBody.\nEOF`, 300),
+      said("s1", 400, `verify pass skipped (${URL} fix round 1, 1 items): comments only`),
+      { ...bash("m", `${GATE}\ngh pr merge 5 --squash --subject "Add the thing (#5)"`, 900), sessionId: "s-2" },
+      { ...resultOf("m", "✓ Squashed and merged pull request #5", false, 901), sessionId: "s-2" },
+      ...(which === "no launch" ? [] : [asked("y", 20 * DAY - 30, "Adversarial verify of fix round 8 on the PR.")]),
+      said("v1", 20 * DAY, LINE), said("v2", 20 * DAY + 60, reworded),
+    ];
+    const backs = [{ id: "a", at: at(100) }, { id: "b", at: at(250) }];
+    const open = ledgerOf(entries, backs, at(-10)).input;
+    expect(buildPipelineLedger({ ...open, sinceIso: at(since) }).compliance.verifyRounds).toBe(2);
+    expect(ledgerOf(entries, backs, at(since)).ledger.compliance.verifyRounds).toBe(2);
+  });
+
+  // The window's rows are two lines at one time spelled so that it sorts on the
+  // wrong side of the bound as a string, though it lies inside the window: without
+  // milliseconds it sorts after `.500Z`, with microseconds before it.
+  test.each([
+    ["no milliseconds, at the upper bound", 3 * DAY, "Z", 3 * DAY - 60, 3 * DAY + 0.5],
+    ["microseconds, at the lower bound", 3 * DAY, ".500123Z", 3 * DAY + 0.5, 3 * DAY + 60],
+  ])("the session read has a day of margin: %s", (_, sec, spelled, since, until) => {
+    const stamp = at(sec).replace(".000Z", spelled);
+    const entries = [pass("a", 0), pass("b", 300), { ...said("v1", sec, LINE), timestamp: stamp }, { ...said("v2", sec, reworded), timestamp: stamp }];
+    const backs = [{ id: "a", at: at(100) }, { id: "b", at: at(400) }];
+    const bound = spelled === "Z" ? at(until) : at(since);
+    expect(stamp < bound).toBe(spelled !== "Z");
+    expect(ledgerOf(entries, backs, at(since), at(until)).ledger.compliance.verifyRounds).toBe(2);
+  });
+
+  test("a fan-out sent in two waves with a report between them is two passes: one line leaves the other unstated", () => {
+    const silences = (second: number) =>
+      ledgerOf([pass("a", 0), pass("b", second), said("v1", 400, LINE)], [{ id: "a", at: at(50) }, { id: "b", at: at(300) }]).ledger.silences;
+    expect(silences(40)).toEqual([]);
+    expect(silences(60).map((f) => [f.kind, f.timestamp])).toEqual([["verify-unstated", at(0)]]);
+  });
+
   test("the launch read takes review launches only, and no refused one", () => {
     const { input, ledger } = ledgerOf([
       pass("a", 0), said("v1", 110, LINE),
@@ -437,4 +478,81 @@ describe("the Bash channel and separate lines (v43)", () => {
       expect(ledger.silences).toEqual([]);
     },
   );
+});
+
+// Markers v43: over random sessions with one waiting pass, a line made from an
+// earlier one by leaving out HEAD words or words off its end opens no round, and
+// one with any word replaced does (`separateVerifyLines`). Each line also draws
+// its own form, scope spelling and distribution of the HEAD words over the slots.
+describe("a line that only leaves words out repeats (v43 property)", () => {
+  const URL = "https://github.com/acme/app/pull/912";
+  let seed = 43;
+  const rnd = (n: number) => {
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+    return (seed >>> 8) % n;
+  };
+  const pick = <T,>(xs: readonly T[]): T => xs[rnd(xs.length)]!;
+  const VOCAB = ["page", "a", "b", "guide", "verify", "pass", "fix", "round", "skipped", "clean", "app", "docs", "two", "side", "blå"];
+  // `skipped` beside a skip's terminator is its skip word, so a skip draws none.
+  const some = (skip: boolean, max: number, min = 0) =>
+    Array.from({ length: min + rnd(max - min + 1) }, () => pick(VOCAB)).map((w) => (skip && w === "skipped" ? "skip" : w));
+  type Line = { head: string[]; tail: string[] };
+  /** The HEAD words in order over the slots; `caps` is how many words each takes at most. */
+  const spread = (head: string[], caps: number[]): string[] => {
+    const slots = caps.map(() => [] as string[]);
+    let k = 0;
+    for (const [i, w] of head.entries()) {
+      const room = (from: number) => caps.slice(from).reduce((n, c, j) => n + c - (j ? 0 : slots[from]!.length), 0);
+      while (slots[k]!.length >= caps[k]! || (room(k + 1) >= head.length - i && k + 1 < caps.length && rnd(3) === 0)) k++;
+      slots[k]!.push(w);
+    }
+    return slots.map((w) => w.join(" "));
+  };
+  const scope = () => pick([URL, "app #912", "#912", "acme/app#912", "PR 912,", "P8 #912"]);
+  const batchText = () => pick([" batch 1", ", batch 1", " (batch 1 of 3)"]);
+  const render = (l: Line, skip: boolean, batched: boolean): string => {
+    const key = `${scope()} fix round 1${batched ? batchText() : ""}`;
+    const comma = (w: string) => (w ? `, ${w}` : "");
+    const space = (w: string) => (w ? ` ${w}` : "");
+    const tail = l.tail.join(" ");
+    const form = rnd(skip ? 4 : 2);
+    if (!skip) {
+      const [b, after, q1, q2, note] = spread(l.head, form ? [9, 9, 2, 2, 0] : [9, 9, 2, 2, 9]);
+      return form
+        ? `verify pass (${key}${comma(b!)})${space(after!)}: 1${space(q1!)} defects (0 injected) of 2${space(q2!)} findings — ${tail}`
+        : `verify pass (${key}${comma(b!)})${space(after!)}: 2${space(q1!)} findings, 1${space(q2!)} defects (0 injected${comma(note!)}) — ${tail}`;
+    }
+    const [b, after, note, own] = spread(l.head, form === 3 ? [9, 9, 9, 9] : [9, 9]);
+    if (form === 0) return `verify pass skipped (${key}${comma(b!)})${space(after!)}: ${tail}`;
+    if (form === 1) return `verify pass (${key}${comma(b!)})${space(after!)}: skipped — ${tail}`;
+    if (form === 2) return `verify pass (${key}${comma(b!)})${space(after!)} skipped: ${tail}`;
+    return `verify pass (${key}${comma(b!)})${space(after!)}: 0 findings, 0 defects (0 injected) — red→green 0/0${note ? ` (${note})` : ""} — verify pass skipped${space(own!)}: ${tail}`;
+  };
+  const at = (sec: number) => new Date(Date.parse("2026-12-01T09:00:00.000Z") + sec * 1000).toISOString();
+
+  test("4,000 random pairs", () => {
+    const wrong: string[] = [];
+    for (let n = 0; n < 4000; n++) {
+      const skip = rnd(2) === 1;
+      const batched = rnd(3) === 0;
+      const first: Line = { head: some(skip, 5), tail: some(skip, 5, 1) };
+      const shorter = (l: Line): Line => ({ head: l.head.filter(() => rnd(3) > 0), tail: l.tail.slice(0, 1 + rnd(l.tail.length)) });
+      const second = rnd(3) ? shorter(first) : { head: [...first.head], tail: [...first.tail] };
+      const replaced = rnd(2) === 1;
+      if (replaced) {
+        const at = rnd(second.head.length + second.tail.length);
+        const [part, i] = at < second.head.length ? [second.head, at] : [second.tail, at - second.head.length];
+        part[i] = "other";
+      }
+      const brief = `Review target: ${URL}\n\nAdversarial verify of fix round 1${batched ? " batch 1" : ""} on the PR.`;
+      const launches = [[-400, -10], [-200, -5]].map(([sec, back], k) => ({
+        toolUseId: `p${k}`, sessionId: "s-1", timestamp: at(sec!), quote: brief, handedBackAt: at(back!),
+      }));
+      const events = [first, second].map((l, k) => ({ sessionId: "s-1", timestamp: at(k * 60), quote: render(l, skip, batched) }));
+      const { statements, rounds } = dedupVerifyStatements(events, [], readVerifyLines(events, launches));
+      if (statements !== 2 || rounds.length !== (replaced ? 2 : 1))
+        wrong.push(`${replaced ? "replaced" : "shorter"} ${statements}/${rounds.length}\n  ${events.map((e) => e.quote).join("\n  ")}`);
+    }
+    expect(wrong).toEqual([]);
+  });
 });

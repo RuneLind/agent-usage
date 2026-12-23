@@ -4258,13 +4258,16 @@ export interface VerifyStatement {
    * than stored as data: I is a subset of D by definition.
    */
   injected: number | null;
+  /** I as written (v43), also where it exceeds D and `injected` refuses it. `repeatsVerifyLine` reads it. */
+  injectedStated: number | null;
   /** The first 60 characters of what follows the counts, folded for the key. */
   disposition: string;
   /**
-   * The statement's WORDS (v43): what follows the counts (on a skip, the skip
-   * word and its terminator) up to the next statement of the quote or its end,
-   * as lowercased runs of letters and digits. `separateVerifyLines` compares them.
+   * The HEAD and TAIL words (v43), lowercased runs of letters and digits: what
+   * stands before the end of the counts and is neither key, count nor form, and
+   * what follows. `separateVerifyLines` defines both and compares them.
    */
+  head: string[];
   words: string[];
   /**
    * The disposition states `page correction` (v37, round-17 D2): a one-page
@@ -4354,15 +4357,15 @@ const VERIFY_TRAILING_SCOPE_RE = new RegExp(
 );
 const VERIFY_FINDINGS_CAP_RE = new RegExp(
   `^${VERIFY_LEAD}(\\d{1,4})[ \\t]*` +
-    String.raw`(?:[A-Za-zæøåÆØÅ-]{1,12}[ \t]+){0,2}(?:findings?|funn)\b`,
+    String.raw`((?:[A-Za-zæøåÆØÅ-]{1,12}[ \t]+){0,2})(?:findings?|funn)\b`,
   "i",
 );
-/** D before X (v34), `VERIFY_COUNT_FIRST`'s second order: groups 1 D, 2 I, 3 X. */
+/** D before X (v34), `VERIFY_COUNT_FIRST`'s second order: groups 1 D, 3 I, 4 X; 2 and 5 the words before the nouns. */
 const VERIFY_DEFECTS_FIRST_CAP_RE = new RegExp(
   `^${VERIFY_LEAD}` +
-    String.raw`(\d{1,4})[ \t]*(?:[A-Za-zæøåÆØÅ-]{1,12}[ \t]+){0,2}(?:defects?|defekt(?:er)?)[ \t]*` +
+    String.raw`(\d{1,4})[ \t]*((?:[A-Za-zæøåÆØÅ-]{1,12}[ \t]+){0,2})(?:defects?|defekt(?:er)?)[ \t]*` +
     String.raw`\([ \t]*(\d{1,4})[ \t]+(?:injected|innført)[ \t]*\)[ \t]+of[ \t]+` +
-    String.raw`(\d{1,4})[ \t]*(?:[A-Za-zæøåÆØÅ-]{1,12}[ \t]+){0,2}(?:findings?|funn)\b`,
+    String.raw`(\d{1,4})[ \t]*((?:[A-Za-zæøåÆØÅ-]{1,12}[ \t]+){0,2})(?:findings?|funn)\b`,
   "i",
 );
 /**
@@ -4389,7 +4392,7 @@ const VERIFY_SKIP_VALUE_TAIL_RE = new RegExp(`${VERIFY_SKIP_VALUE}${VERIFY_EMPH}
  * `verifyWithDefectSlot` without anything going red.
  */
 const VERIFY_DEFECTS_AFTER_RE =
-  /^[ \t]*[,;—–][ \t]*(\d{1,4})[ \t]*(?:[A-Za-zæøåÆØÅ-]{1,12}[ \t]+){0,2}(?:defects?|defekt(?:er)?)\b/i;
+  /^[ \t]*[,;—–][ \t]*(\d{1,4})[ \t]*((?:[A-Za-zæøåÆØÅ-]{1,12}[ \t]+){0,2})(?:defects?|defekt(?:er)?)\b/i;
 
 /**
  * AN INERT-FIX COUNT STATED BESIDE D, WHICH BELONGS INSIDE IT (round-10 R10-5).
@@ -4428,7 +4431,7 @@ const VERIFY_DEFECTS_AFTER_RE =
  * states I (v21).
  */
 const VERIFY_INJECTED_AFTER_RE =
-  /^[ \t]*\([ \t]*(\d{1,4})[ \t]+(?:injected|innført)(?:[ \t]*[,;—–][^()\n]{0,120})?[ \t]*\)/i;
+  /^[ \t]*\([ \t]*(\d{1,4})[ \t]+(?:injected|innført)(?:[ \t]*[,;—–]([^()\n]{0,120}))?[ \t]*\)/i;
 
 const VERIFY_INERT_AFTER_RE =
   /^[ \t]*(?:[,;—–][ \t]*(?:(?:and|og)[ \t]+)?|(?:and|og)[ \t]+)(\d{1,4})[ \t]*inerte?[ \t]+(?:fix(?:es)?|fiks(?:er?)?)\b/i;
@@ -4463,9 +4466,9 @@ const VERIFY_PROMISE_AFTER_RE = new RegExp(
 /** An empty reason (v34) behind the promise gap — the extractor's `VERIFY_NOT_EMPTY_AFTER`. */
 const VERIFY_EMPTY_FIRST_RE = new RegExp(`^${VERIFY_PROMISE_GAP}${VERIFY_EMPTY_REASON}`, "i");
 
-/** A skip's bracket in the C2 shape: scope, round, batch (v28), items (fix round 1). */
+/** A skip's bracket in the C2 shape: 1 scope, 2 round, batch (v28), 3 items (fix round 1). */
 const VERIFY_SKIP_SCOPE_RE = new RegExp(
-  String.raw`\bskipped[ \t]*\((${VERIFY_ROUND_SCOPE})${VERIFY_ROUND_PHRASE}[ \t]*\d{0,4}` +
+  String.raw`\bskipped[ \t]*\((${VERIFY_ROUND_SCOPE})(${VERIFY_ROUND_PHRASE}[ \t]*\d{0,4})` +
     String.raw`(?:${VERIFY_BATCH})?(?:[ \t]*,[ \t]*(\d{1,4})[ \t]+items?\b)?`,
   "i",
 );
@@ -4531,8 +4534,7 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
     // A promise right after `skipped`, before the terminator (v34).
     VERIFY_PROMISE_AFTER_RE.test(raw[i]![0].slice(raw[i]![0].search(/skipped/i) + "skipped".length));
   // The round a full-template skip inherits from the zero tally before it (v21).
-  let carried: { round: number | null; scope: string | null; batch: number | null; items: number | null } | null =
-    null;
+  let carried: (VerifyKeyText & { items: number | null; head: string[] }) | null = null;
   for (let i = 0; i < raw.length; i++) {
     const m = raw[i]!;
     const rest = restOf(i);
@@ -4555,18 +4557,44 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
       const tail = named ? (head ? m[0] : rest).slice(named.index + named[0].length) : "";
       const batchM = named ? readVerifyBatch(tail) : null;
       const itemsM = named ? VERIFY_ITEMS_RE.exec(tail.slice(batchM?.length ?? 0)) : null;
-      out.push({
-        skip: true,
+      const key: VerifyKeyText = {
         round: carried?.round ?? (named ? Number(named[1]) : null),
         scope: carried?.scope ?? (scoped?.[1]?.trim().toLowerCase() || null),
         batch: carried?.batch ?? batchM?.batch ?? null,
-        items: carried?.items ?? (scoped?.[2] ? Number(scoped[2]) : itemsM ? Number(itemsM[1]) : null),
+      };
+      // HEAD and TAIL (v43): the form's words and the key's text blanked out.
+      const skipAt = m[0].search(/skipped/i) + "skipped".length;
+      let headText = blankText(m[0], 0, skipAt);
+      if (scoped) {
+        const at = scoped.index + scoped[0].indexOf("(") + 1;
+        const roundAt = at + scoped[1]!.length;
+        if (sameVerifyScope(scoped[1]!, key.scope)) headText = blankText(headText, at, roundAt);
+        headText = blankVerifyRound(headText, roundAt, roundAt + scoped[2]!.length, key);
+        // The template's own `K items` said again.
+        if (scoped[3] && carried?.items === Number(scoped[3])) {
+          const end = scoped.index + scoped[0].length;
+          headText = blankText(headText, m[0].lastIndexOf(",", end), end);
+        }
+      }
+      let tailText = rest;
+      if (named) {
+        const end = named.index + named[0].length;
+        const at = end - VERIFY_ROUND_TEXT_RE.exec(named[0])![0].length;
+        if (head) headText = blankVerifyRound(headText, at, end, key);
+        else tailText = blankVerifyRound(tailText, at, end, key);
+      }
+      out.push({
+        skip: true,
+        ...key,
+        items: carried?.items ?? (scoped?.[3] ? Number(scoped[3]) : itemsM ? Number(itemsM[1]) : null),
         findings: null,
         defects: null,
         inertFixes: null,
         injected: null,
+        injectedStated: null,
         disposition: foldDisposition(rest),
-        words: verifyWordsOf(rest),
+        head: [...(carried?.head ?? []), ...verifyWordsOf(headText)],
+        words: verifyWordsOf(tailText),
         opensLine: carried ? VERIFY_OPENS_LINE_RE.test(quote.slice(0, raw[i - 1]!.index)) : opensLine,
         opensSentence: carried
           ? VERIFY_OPENS_LINE_RE.test(quote.slice(0, raw[i - 1]!.index)) ||
@@ -4589,6 +4617,9 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
     const round = m[2] ? Number(m[2]) : m[3] ? Number(/(\d+)$/.exec(m[3])?.[1] ?? 3) : null;
     const itemsM = VERIFY_ITEMS_RE.exec(afterBatch);
     const items = itemsM ? Number(itemsM[1]) : null;
+    // The bracket's HEAD words (v43): the text after the round and batch, less a scope that follows them.
+    const trailingAt = trailing ? trailing[0].lastIndexOf(trailing[1]!) : 0;
+    const bracket = trailing ? blankText(afterBatch, trailingAt, trailingAt + trailing[1]!.length) : afterBatch;
     // THE VALUE DECIDES, AND A COUNT WINS (`VERIFY_VALUE`'s own order). A skip
     // word in the statement's PROSE is not the statement's value: `verify pass
     // (fix round 3) on the PR whose CI everyone skipped: 4 findings, 0 defects`
@@ -4623,7 +4654,9 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
           defects: null,
           inertFixes: null,
           injected: null,
+          injectedStated: null,
           disposition: foldDisposition(reason),
+          head: verifyWordsOf(bracket.replace(VERIFY_SKIP_VALUE_TAIL_RE, "")),
           words: verifyWordsOf(reason),
           opensLine,
           opensSentence,
@@ -4635,7 +4668,7 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
     // matched, since `VERIFY_COUNT_FIRST` is their union.
     const f = VERIFY_FINDINGS_CAP_RE.exec(rest);
     const dFirst = f ? null : VERIFY_DEFECTS_FIRST_CAP_RE.exec(rest)!;
-    const findings = Number(f ? f[1] : dFirst![3]);
+    const findings = Number(f ? f[1] : dFirst![4]);
     const afterFindings = rest.slice((f ?? dFirst)![0].length);
     const d = f ? VERIFY_DEFECTS_AFTER_RE.exec(afterFindings) : null;
     // The injected slot rides on D and only on D: with no D there is nothing
@@ -4651,7 +4684,7 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
     const inert = VERIFY_INERT_AFTER_RE.exec(afterDefects);
     const stated = dFirst ? Number(dFirst[1]) : d ? Number(d[1]) : null;
     const defects = stated !== null ? stated + (inert ? Number(inert[1]) : 0) : null;
-    const injectedStated = dFirst ? Number(dFirst[2]) : inj ? Number(inj[1]) : null;
+    const injectedStated = dFirst ? Number(dFirst[3]) : inj ? Number(inj[1]) : null;
     // I > D is refused, not clamped: a line that says it injected more defects
     // than it found is misstated, and either number could be the wrong one.
     // Compared against the FOLDED D, since the contract counts inert fixes in D.
@@ -4664,6 +4697,8 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
     // pass with a disposition of its own and a skip after it are two rounds.
     const next = raw[i + 1];
     const stating = inert ? afterDefects.slice(inert[0].length) : afterDefects;
+    const slotWords = dFirst ? [dFirst[2], dFirst[5]] : [f![2], d?.[2], inj?.[2]];
+    const head = verifyWordsOf([bracket, ...slotWords.map((w) => w ?? "")].join(" "));
     if (
       next?.[5] &&
       // ...and a REFUSED skip after it is no skip (fix round 1 batch 2): the
@@ -4673,7 +4708,8 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
       (defects === null || defects === 0) &&
       VERIFY_TEMPLATE_FILLER_RE.test(stating)
     ) {
-      carried = { round, scope, batch, items };
+      const note = VERIFY_TEMPLATE_FILLER_RE.exec(stating)![1] ?? "";
+      carried = { round, scope, batch, items, head: [...head, ...verifyWordsOf(note)] };
       continue;
     }
     out.push({
@@ -4686,7 +4722,9 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
       defects,
       inertFixes: inert ? Number(inert[1]) : null,
       injected,
+      injectedStated,
       disposition: foldDisposition(stating),
+      head,
       words: verifyWordsOf(stating),
       ...(VERIFY_PAGE_CORRECTION_RE.test(afterDefects.split("\n", 1)[0]!) ? { pageCorrection: true as const } : {}),
       opensLine,
@@ -4696,8 +4734,42 @@ export function parseVerifyStatements(quote: string): VerifyStatement[] {
   return out;
 }
 
-/** `VerifyStatement.words` of the text after a statement's counts. */
-const verifyWordsOf = (rest: string): string[] => rest.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** The words `VerifyStatement.head` and `.words` hold: runs of letters and digits, lowercased. */
+const verifyWordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/** The scope, round and batch a statement parsed to: what its KEY text spells. */
+type VerifyKeyText = Pick<VerifyStatement, "scope" | "round" | "batch">;
+
+/** `text` with `from`..`to` blanked, every offset kept. */
+const blankText = (text: string, from: number, to: number): string =>
+  text.slice(0, from) + " ".repeat(to - from) + text.slice(to);
+
+/** `fix round 3` or `class check round 3` ending a match of a skip's round. */
+const VERIFY_ROUND_TEXT_RE = new RegExp(
+  String.raw`(?:${VERIFY_CLASS_CHECK}${VERIFY_CLASS_CHECK_ROUND_LEAD}|(?:fix|fiks)[ \t-]*)?(?:round|runde)[ \t]+\d{1,4}$`,
+  "i",
+);
+
+/**
+ * `text` with the round spelled at `from`..`to`, and the batch right after it,
+ * blanked. A template skip can name another round or batch than the one it
+ * carries: such a number is no key text and stays.
+ */
+function blankVerifyRound(text: string, from: number, to: number, key: VerifyKeyText): string {
+  const digits = /\d*$/.exec(text.slice(from, to))![0];
+  const batch = readVerifyBatch(text.slice(to));
+  const out = blankText(text, from, digits && Number(digits) !== key.round ? to - digits.length : to);
+  return batch && batch.batch === key.batch ? blankText(out, to, to + batch.length) : out;
+}
+
+/** Do two scope texts name one scope? A PR written without its repo is that PR in any repo. */
+function sameVerifyScope(a: string, b: string | null): boolean {
+  const [x, y] = [a, b].map((s) => normalizeVerifyScope(s && s.trim().toLowerCase()).split(","));
+  return (
+    x!.length === y!.length &&
+    x!.every((p, i) => p === y![i] || (/#\d+$/.exec(p)?.[0] === /#\d+$/.exec(y![i]!)?.[0] && (p[0] === "#" || y![i]![0] === "#")))
+  );
+}
 
 /**
  * `page correction` as a disposition: a slot of its own, after a dash or the
@@ -4739,7 +4811,7 @@ const VERIFY_OPENS_SENTENCE_RE = /[.!?][*_]*[ \t]+[*_]*$/;
  * `red→green 0/0 (ingen ny rød; …)` still states no test.
  */
 const VERIFY_TEMPLATE_FILLER_RE =
-  /^[ \t*_]*[—–][ \t]*red[ \t]*(?:→|->)[ \t]*green[ \t]+(?:0\/0|n\/a)(?:[ \t]*\([^()\n]{0,80}\))?[ \t]*[—–][ \t*_]*$/i;
+  /^[ \t*_]*[—–][ \t]*red[ \t]*(?:→|->)[ \t]*green[ \t]+(?:0\/0|n\/a)(?:[ \t]*\(([^()\n]{0,80})\))?[ \t]*[—–][ \t*_]*$/i;
 
 /**
  * What a restatement is allowed to reword: whitespace, case, and the markdown
@@ -5173,8 +5245,9 @@ interface VerifyPass {
 }
 
 /**
- * `Review target: PR #912`, `app #912`: the ref is cut at the space, so the name
- * and the number are read off the line and joined (`PR#912`, `app#912`).
+ * `Review target: PR #912`, `app #912`, `the #912`: one word, whitespace and
+ * `#N`. It names the PR number and never a repo, whatever the word is. The word
+ * stays in `target`, which `verifyPassesOf` groups by.
  */
 const VERIFY_SPACED_TARGET_RE = /^[^:]*:[*_]*[ \t]*[`<("'*_]*([\w./-]+)[ \t]+#(\d{1,6})\b/;
 
@@ -5195,11 +5268,12 @@ function verifyLaunchesOf(reviews: readonly VerifyLaunchRow[]): VerifyLaunch[] {
     const branches = new Set<string>();
     const refs = block.refs.map((ref, k) => {
       const spaced = VERIFY_SPACED_TARGET_RE.exec(block.lines[k]!);
-      return spaced ? `${spaced[1]}#${spaced[2]}` : ref;
+      return spaced ? `${spaced[1]} #${spaced[2]}` : ref;
     });
     for (const ref of refs) {
       const pr = /([\w.-]*)(?:\/pull\/|#)(\d{1,6})\b/.exec(ref);
-      // The prose form `PR#912` names no repo; `acme/pr#912` and `mypr#912` do.
+      // `PR#912` names no repo and a spaced target never does (its space leaves
+      // group 1 empty); `acme/pr#912`, `x.pr#912`, `my-pr#912` and URLs do.
       const repo = pr && !/(?<![\w./-])pr#\d/i.test(ref) ? pr[1]!.toLowerCase() : "";
       if (pr) prs.set(Number(pr[2]), (prs.get(Number(pr[2])) ?? new Set()).add(repo));
       else if (ref.includes("@")) branches.add(ref.toLowerCase());
@@ -5327,10 +5401,43 @@ export function readVerifyLines(
  * holds, and the two name no different repos. The line's repo is the one it
  * writes, else the only one the session's walked lines up to and including it
  * name for that PR number, else none, and none (on either side) refuses nothing.
+ * The brief's repo is the one its target writes with the number: a URL, `app#912`,
+ * `acme/pr#912`. A target with whitespace before the number (`PR #912`, `app
+ * #912`, `the #912`) and a bare or `PR` one (`#912`, `PR#912`) name none.
  *
- * A line REPEATS an earlier statement of its round key when their tallies agree
- * (`restatesVerifyTally`) and its `words` are a leading part of the earlier
- * one's, equal and empty included. Whole words: `page 1` does not repeat `page 12`.
+ * EVERY WORD OF A STATEMENT BELONGS TO ONE PART. Words are runs of letters and
+ * digits (`[\p{L}\p{N}]+`), lowercased, taken after the text of KEY, COUNTS and
+ * form has been replaced by blanks. The statement starts at `verify pass`, so a
+ * lead-in is never read.
+ *
+ * - KEY: the text the parser reads the scope, the round and the batch from, in
+ *   any spelling (`class-check sweep`, a scope after the items, a round in a
+ *   skip's reason). It decides the round key and is not compared again.
+ * - COUNTS: the numbers X, D, I and the inert-fix count with their nouns.
+ *   Compared by `restatesVerifyTally`; also, where both lines state them, I as
+ *   written (even above D) and, where either line states no D, the inert-fix
+ *   count. A count one line leaves out agrees.
+ * - The FORM's own words, compared nowhere: `verify pass`, the words of the
+ *   round phrase, a skip's own skip word (`skipped`, `skippet`, …) after `verify
+ *   pass` or right before or after the terminator, and the `red→green 0/0` (or
+ *   `n/a`) of a full template written around a skip. The same word anywhere else
+ *   is an ordinary word.
+ * - HEAD (`head`): every other word before the end of the counts, on a skip
+ *   before its reason: `K items`, a note in the bracket or after it, a word
+ *   between a count and its noun (`0 guide findings`), the note in `(I injected,
+ *   note)`. For a full template around a skip: the words of the tally line, the
+ *   note after its `0/0`, then those of the skip's own bracket, where a scope,
+ *   round or batch other than the template's stays a word and the same `K items`
+ *   said again does not.
+ * - TAIL (`words`): what follows the counts, on a skip the reason, up to the next
+ *   statement or the end of the quote.
+ *
+ * A line REPEATS an earlier statement of its round key when the counts agree, its
+ * HEAD is an ordered subsequence of the earlier one's, and its TAIL is a leading
+ * part of the earlier one's, equal and empty included in both. So a line that
+ * leaves words out of the HEAD or off the end of the TAIL repeats, and one with a
+ * word the earlier line lacks there does not. Whole words: `page 1` does not
+ * repeat `page 12`.
  *
  * THE WALK takes a session's strongly scoped statements in time order, skips
  * included but for a skip that states no round; at one time, in stored order.
@@ -5349,26 +5456,28 @@ export function readVerifyLines(
  *    whose brief states the line's batch, then the earliest answerable. With
  *    none, it answers nothing.
  *
- * So an unchanged or shortened copy opens no round unless a new matching pass
- * came back since; a line that adds or changes a word always answers a waiting
- * pass; with none waiting, any wording folds. A round-less line that ties
- * folds, and a weak or unscoped one is not walked. One row stating two tied
- * statements of one key can open two rounds, since T reads earlier rows.
+ * With none waiting, any wording folds. A round-less line that ties folds, and a
+ * weak or unscoped one is not walked. One row stating two tied statements of one
+ * key can open two rounds, since T reads earlier rows.
  *
- * Residuals, with a pass waiting: a bare tally restated with a sentence after
- * it, a copy that drops words before its end, and a copy the 512-byte quote cuts
- * inside a word or later than the first count as new; two lines that differ only
- * after the cut are one. Always: a brief naming several PRs is answered once.
+ * Residuals, while a pass waits: any line restated with words added after it
+ * counts as new, and so does its copy in a recap that puts a joining word (`and`)
+ * before the next statement; so do a copy that drops words from the start or the
+ * middle of its TAIL and one the 512-byte quote cuts inside a word or later than
+ * the first. Two lines that differ only after the cut are one. Always: a brief
+ * naming several PRs is answered once. A reviewer that died with interim prose and
+ * was relaunched, or a fan-out sent in two waves with a report between them, is
+ * two passes: with one line, `silenceFlags` reports the other.
  * `review_run` holds one report per agent, the latest with a `Verdict:` line,
  * else the latest, so an agent resumed after its first report can count as back
- * later than it was. A killed reviewer's interim prose is a hand-back. Per-page
- * passes launched within `VERIFY_FANOUT_MS` on one target, before any came back,
- * are one. A brief is read from its first 512 bytes, and one with no stored
- * `review-launch` row (no reviewer type, no template opening) is no pass. Two
- * owners' repos of one name compare equal, and a line on a repo called `pr` reads
- * as a bare number (`normalizeVerifyScope`). A session that states one round both
- * by slice and by PR can open a round too many. The round KEY of a bare `#N`
- * reads the whole session, so a later line on another repo can split it.
+ * later than it was. Per-page passes launched within `VERIFY_FANOUT_MS` on one
+ * target, before any came back, are one. A brief is read from its first 512
+ * bytes, and one with no stored `review-launch` row (no reviewer type, no
+ * template opening) is no pass. Two owners' repos of one name compare equal, and
+ * a line on a repo called `pr` reads as a bare number (`normalizeVerifyScope`). A
+ * session that states one round both by slice and by PR can open a round too many.
+ * The round KEY of a bare `#N` reads the whole session, so a later line on another
+ * repo can split it.
  */
 function separateVerifyLines(
   verifyEvents: readonly LedgerVerifyEvent[],
@@ -5424,8 +5533,14 @@ function separateVerifyLines(
 }
 
 /** Does `st` REPEAT `earlier`, a statement of its round key? See `separateVerifyLines`. */
-const repeatsVerifyLine = (earlier: VerifyStatement, st: VerifyStatement): boolean =>
-  restatesVerifyTally(verifyTallyOf(earlier), st) && st.words.every((w, i) => w === earlier.words[i]);
+function repeatsVerifyLine(earlier: VerifyStatement, st: VerifyStatement): boolean {
+  const differ = (x: number | null, y: number | null) => x !== null && y !== null && x !== y;
+  if (!restatesVerifyTally(verifyTallyOf(earlier), st) || differ(earlier.injectedStated, st.injectedStated)) return false;
+  if ((earlier.defects === null || st.defects === null) && differ(earlier.inertFixes, st.inertFixes)) return false;
+  let at = 0;
+  for (const w of earlier.head) if (w === st.head[at]) at++;
+  return at === st.head.length && st.words.every((w, i) => w === earlier.words[i]);
+}
 
 /**
  * A skip's REASON: its disposition up to the first emphasis mark, dash,

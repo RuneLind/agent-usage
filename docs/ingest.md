@@ -1242,8 +1242,7 @@ gates on one line, and `kind` is what keeps them apart.
 Several verify passes on one target and round, one per page or file, often tie
 at 0 findings and 0 defects. Since **markers v43** `separateVerifyLines` decides
 which tied lines are rounds of their own; its doc comment has the full
-rule, and `test/fixtures/verify-statement-cases.json` pins it. The dedup and
-`silenceFlags` read one decision (`readVerifyLines`).
+rule, and `test/fixtures/verify-statement-cases.json` pins it.
 
 A PASS is a verify launch (a `Review target:` block, then the verify template's
 opening or a `fix round N` within 300 characters), or several with one target,
@@ -1260,29 +1259,26 @@ included unless they state no round, are walked in time order:
   the line's batch, then the earliest back.
 - A scoped skip that restates a round-less one adds no round and answers nothing.
 
-A line REPEATS an earlier statement of its key when their tallies agree and its
-words are a leading part of the earlier one's, equal included. The words are the
-runs of letters and digits after the counts, lowercased, up to the next
-statement. So:
-
-- An unchanged or shortened copy (a bare tally too) opens no round unless a new
-  pass came back since.
-- A line that adds or changes a word always answers a waiting pass; with none
-  waiting any wording folds.
+A line REPEATS an earlier statement of its key when their counts agree and it only
+leaves words out: any before the end of the counts (`2 items`, a page named in the
+bracket), or the last ones after them. A word the earlier line lacks there makes it
+new. No spelling of the scope, round or batch is such a word, nor are the form's own
+(`verify pass`, `fix round`, `skipped`).
 
 A bare `#N` takes its repo from the lines up to and including it. Weakly scoped,
 unscoped and round-less lines fold as before.
 
-Residuals, not fixed:
+Residuals:
 
-- While a pass waits, a bare tally restated with a sentence after it counts as
-  new. So does a copy that drops words before its end, or that the 512-byte quote
-  cuts inside a word or later than the first. Lines that differ only after the
-  cut read as one.
+- While a pass waits, a line restated with words added after it counts as new, as
+  does its copy in a recap with a joining word before the next statement, one that
+  drops words earlier in its ending, and one the 512-byte quote cuts inside a word
+  or later than the first. Lines that differ only after the cut read as one.
 - A brief naming several PRs is answered once.
-- `review_run` holds one report per agent, the latest with a `Verdict:` line, else
-  the latest, so an agent resumed after its first report can count as back later
-  than it was. A killed reviewer's interim prose is a hand-back.
+- A reviewer relaunched after dying with interim prose, or a fan-out in two waves
+  with a report between them, is two passes; with one line, the other is unstated.
+- `review_run` holds an agent's latest report (with a `Verdict:` line, if any), so
+  a resumed agent can count as back later than it was.
 - Per-page passes launched together on one target are one pass.
 - A brief is read from its first 512 bytes; one with no stored `review-launch` row
   (no reviewer type, no template opening) is no pass.
@@ -2504,11 +2500,10 @@ rows and flags inside it: `SqliteStore.pipelineLedgerInput` loads the
 sessions with a merge event in the window (both ends padded), the sessions
 holding any merge event of a PR number confirmed in it (any repo key: E5's
 move, the subject fallback and the export confirm under another key), the
-numberless merge commands that may be its merges, every other session
-holding one of those sessions' PR numbers (the cross-session absorb), and
-every session with a verify line or a verify launch in the window (a day of
-margin): whether a line opens a round depends on its session's older passes,
-lines and merges.
+numberless merge commands that may be its merges, the sessions with a verify
+line or a verify launch in the window (a day of margin; whether a line opens a
+round depends on its session's older passes, lines and merges), and every other
+session holding a PR number one of all those names (the cross-session absorb).
 The evidence (verify lines, fix-loop checks, verify launches) is read whole
 for every evidence session, and the ledger computes the silences over all of
 it before keeping the window's, so a row moved to a later window keeps its

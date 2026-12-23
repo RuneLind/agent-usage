@@ -925,8 +925,8 @@ contiguous.
   counts. opencode shell calls go through the same extractor.
 - **Equal tallies** (ledger-side). Two verify passes on one target and round
   that tie are two rounds when each has a line of its own: a tied line opens a
-  round when a matching pass came back after a line opening with its words was
-  last stated (`separateVerifyLines`; `docs/ingest.md`, "Equal tallies on one target"). The
+  round when a matching pass came back after a line it only repeats or shortens
+  was last stated (`separateVerifyLines`; `docs/ingest.md`, "Equal tallies on one target"). The
   launch reads carry `handedBackAt`, `review_run.timestamp` through
   `agent_links`, and the store also loads launches whose brief names a fix round
   without the word "verify". Lines and launches are parsed once
