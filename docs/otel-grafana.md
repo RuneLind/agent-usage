@@ -65,8 +65,9 @@ whole re-pricing delta as one scrape's spend. `price_rev` (`PRICE_REV` in
 `src/metrics.ts`) is bumped on any price change that touches existing rows, so
 the old series goes stale and a new one starts instead. `price_rev="2"` is the
 Sonnet 5.5 cache-read cut (2026-11); series before it carry no `price_rev`
-label. Take `increase()`/`rate()` per series first, then aggregate across the
-label: `sum without (price_rev) (increase(claudeusage_cost_usd_total[1d]))`.
+label. `price_rev="3"` is the cut that gave Opus 5.6 and Sonnet 5.6 their own
+prices (2026-12). Take `increase()`/`rate()` per series first, then aggregate
+across the label: `sum without (price_rev) (increase(claudeusage_cost_usd_total[1d]))`.
 Summing the raw counters first and then taking `increase()` of the sum (a
 subquery or recording rule) sees the boundary again: a cut as a reset, a rise
 as a one-scrape jump.

@@ -7,7 +7,7 @@
 |---|---|
 | `src/desktop.ts` | Small versioned desktop quota contract, preserving source freshness and dropping expired or invalid windows. Server-only; see [desktop clients](../desktop/README.md) |
 | `src/desktop-page.ts` | Self-contained `/desktop` popover page, also used by the macOS WebKit client. All assets and requests stay local |
-| `src/pricing.ts` | Model pricing table + cost math (**edit prices here**) |
+| `src/pricing.ts` | Model pricing table + cost math (**edit prices here**; [how a new model gets one](./ingest.md#model-prices-and-new-versions)) |
 | `src/project.ts` | `cwd` → canonical project-root normalization. Pure string arithmetic on paths, and it must stay that way — `parse.ts` and `pipeline-ledger.ts` put it **in the `/app.js` bundle** |
 | `src/projectroot.ts` | The one `IsProjectRoot` predicate that reads the filesystem (`.git` present?). Split out of `project.ts` so that module can stay browser-safe |
 | `src/wiki-stamp.ts` | The wiki-page provenance upsert: the path gate (extension first, then the skip list, longest root wins) and the one implementation of the `sessions` / `sessions_backfilled` / `jira` / `prs` frontmatter lines. Pure — no I/O — so the CLI and both hooks reach the same rule, and muninn's Link Jira will when PR 4a/PR 5 lands. See [docs/wiki-stamp.md](./wiki-stamp.md) |

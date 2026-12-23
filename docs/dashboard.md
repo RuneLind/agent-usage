@@ -160,7 +160,8 @@ sum of the subtree, and the whole tree reconciles to the flat total. The header 
 month / all-time cost stats (tokens in the tooltip — there is no *today* stat:
 it cost 95px of the header's one-line threshold, 1750px with it against 1655px
 without, and no other surface on the overview states today's spend since), with a visible warning
-banner when the unknown-model (unpriced) bucket is non-empty. Above the tabs, a
+banner when the unknown-model (unpriced) bucket is non-empty ([what to do
+then](./ingest.md#model-prices-and-new-versions)). Above the tabs, a
 **realtime usage-limits** panel spans the full width under the live/by-model
 row (the **By model over time** half of that row is the same chart the project
 page's *Stats* tab draws, described with it below — including the cumulative

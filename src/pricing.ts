@@ -23,6 +23,9 @@ export interface ModelPrice {
 // ids (e.g. `claude-haiku-4-5-20251001`) and context-variant ids (e.g.
 // `claude-opus-5[1m]`) resolve via boundary-aware prefix matching below.
 export const PRICING: Record<string, ModelPrice> = {
+  // Opus 5.6 — $4 / $20, cache read $0.20 (0.05x). Anthropic's pricing page,
+  // checked 2026-12-24.
+  "claude-opus-5-6": { input: 4, output: 20, cacheRead: 0.2 },
   // Opus 5.5 — $4 / $20, cache read $0.20 (0.05x). opencode's model catalog;
   // matches every priced opus-5.5 message in its own `cost` field.
   "claude-opus-5-5": { input: 4, output: 20, cacheRead: 0.2 },
@@ -35,6 +38,9 @@ export const PRICING: Record<string, ModelPrice> = {
   // Fable 5 — $10 / $50 per 1M (above Opus tier)
   "claude-fable-5": { input: 10, output: 50 },
   "claude-mythos-5": { input: 10, output: 50 },
+  // Fable 5.1 — Fable 5's rates, as before it had a key. The pricing page lists
+  // a lower cache read ($0.25); whether to use it is undecided.
+  "claude-fable-5-1": { input: 10, output: 50 },
   // Fable 5.2 — a QUOTA-EQUIVALENT price, not list: the quota meters it at
   // about Fable 5 rates (the 11-16 week, all Fable 5.2, implies a $1,323 weekly
   // budget at these rates, inside the $1,048–1,583 of Fable 5 / 5.1 weeks), so
@@ -44,6 +50,8 @@ export const PRICING: Record<string, ModelPrice> = {
   // consistency; no Mythos 5.2 row has been seen, so its metering is unmeasured.
   "claude-fable-5-2": { input: 10, output: 50 },
   "claude-mythos-5-2": { input: 10, output: 50 },
+  // Sonnet 5.6 — $2 / $10, cache read $0.10 (0.05x). Pricing page, 2026-12-24.
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.1 },
   // Sonnet 5.5 — $2 / $10, cache read $0.10 (0.05x); Sonnet 5 keeps 0.1x.
   "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.1 },
   "claude-sonnet-5": { input: 2, output: 10 },
@@ -101,13 +109,19 @@ export const CACHE_WRITE_1H_MULTIPLIER = 2.0;
 /** Sentinel model id used to bucket tokens whose model has no known price. */
 export const UNKNOWN_MODEL = "<unknown>";
 
+/** `-` and one or two digits as a whole segment; a date has more digits. */
+const NEXT_VERSION = /^-\d{1,2}(?:$|[-[])/;
+
 /**
  * Resolve a raw model id to a price. Tries an exact match first, then the
  * longest key that is a prefix ending at a boundary — end of string, `-` or
  * `[` — so `claude-haiku-4-5-20251001` resolves to `claude-haiku-4-5`, but a
  * dated `claude-fable-5-20261101` cannot be captured by a `claude-fable-5-2`
- * key. Returns null for an unknown model so callers can
- * route its tokens into the visible "unknown model" bucket rather than $0.
+ * key. When that longest key is followed by a further version number
+ * (`claude-opus-5-7` against `claude-opus-5`), the model is a version this
+ * table does not list, so it is unknown. Returns null for an unknown model so
+ * callers can route its tokens into the visible "unknown model" bucket rather
+ * than $0.
  */
 export function priceForModel(model: string): ModelPrice | null {
   const exact = PRICING[model];
@@ -120,7 +134,9 @@ export function priceForModel(model: string): ModelPrice | null {
       if (!best || key.length > best.key.length) best = { key, price };
     }
   }
-  return best ? best.price : null;
+  // Checked on the longest match only, so a shorter key cannot take over.
+  if (!best || NEXT_VERSION.test(model.slice(best.key.length))) return null;
+  return best.price;
 }
 
 export interface TokenCounts {

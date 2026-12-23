@@ -145,7 +145,8 @@ as a managed job (`com.rune.agent-usage-serve` under launchd,
 - **Per-message extraction** with the `cache_creation` 5m/1h split, **dedup** on
   `(message.id, requestId)` (latest occurrence wins), and **cost** from a static
   pricing table with an explicit unknown-model bucket — unpriced tokens are
-  surfaced, never silently $0.
+  surfaced, never silently $0. A model version the table does not list counts
+  as unknown ([what to do then](docs/ingest.md#model-prices-and-new-versions)).
 - **Project attribution by `cwd`**, normalized to the nearest repo root, not the
   lossy dash-encoded directory name.
 - **Incremental** rescans via persisted per-file cursors (offset + size + mtime).
