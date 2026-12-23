@@ -86,8 +86,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      # The image's own shellcheck is not the pinned version, and the fallback in
-      # `make lint-shell` fetches the pin through bunx — ANONYMOUSLY from GitHub
+      # The image's own shellcheck changes version with the image, and the fallback
+      # in `make lint-shell` fetches the pin through bunx — ANONYMOUSLY from GitHub
       # releases, on a runner's shared egress IP that is routinely rate-limited
       # there. That 403 was 11 of this repo's 13 CI failures in the four days to
       # 2026-08-04, on diffs that were fine (#83).
@@ -100,8 +100,7 @@ jobs:
       #
       # The version comes from the Makefile rather than being spelled again
       # here, so CI and a laptop cannot pin different binaries. If the image's own
-      # copy ever came first on PATH, `make lint-shell` would refuse its version
-      # under LINT_STRICT=1.
+      # copy ever came first on PATH, LINT_STRICT=1 refuses any other version.
       #
       # Retried, for the same reason the Makefile retries: an unlucky 5xx on a
       # PR whose whole purpose is removing CI flake would be a poor joke. Three
