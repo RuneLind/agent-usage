@@ -670,7 +670,8 @@ export function planLines(plan: ReplacePlan): string[] {
 
 /**
  * The read-only handle `--dry-run` plans through. No read-write fallback: a
- * database this cannot read fails the dry run instead of being opened writable.
+ * database this cannot read fails the dry run instead of being opened writable
+ * here (the cursor read before it may have, see `openForReading`).
  */
 export function openDryRun(dbPath: string): Database {
   return new Database(dbPath, { readonly: true });

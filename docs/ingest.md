@@ -1062,11 +1062,10 @@ make backfill-session-files ARGS="--replace"
 (by op), rows whose values change (split into `n` up/down, span narrowed/widened,
 and `refs` up/down, so a sum bug stands out as a wave of `n up`), rows inserted,
 and sessions skipped by reason. Before that, the shared prologue reads the cursor
-table read-only too; its read-write fallback never fires on Bun 1.3.14, because
-the error comes at the first query rather than at open. So both runs exit 1 on a
-WAL database without its `-wal`/`-shm` sidecars: production after a clean
-shutdown of every connection, or a `cp` copy. A `VACUUM INTO` copy is in
-rollback-journal mode and works.
+table read-only too. On a WAL database without its `-wal`/`-shm` sidecars
+(production after a clean shutdown of every connection, or a `cp` copy) that read
+falls back to a read-write open, which creates the sidecars and writes no rows,
+so both runs work there.
 
 The real run prints the same plan, then the rows it applied (by `changes()`)
 beside planned minus the rows of sessions skipped under the lock. The two are not

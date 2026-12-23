@@ -250,8 +250,8 @@ export function readOpencodeSessionParts(
 /**
  * Whether the row hangs off a message a fork copied from another session. Such
  * a turn belongs to the session it ran in, as a Claude fork's replayed lines do
- * (`entry.sessionId === sessionId`), and its usage row is not stored here, so
- * its prompt would read $0.00. Dated exactly as `readOpencodeUsage` dates it.
+ * (`entry.sessionId === sessionId`), and the ingest does not store its usage row,
+ * so its prompt would read $0.00. Dated exactly as `readOpencodeUsage` dates it.
  */
 function copiedByFork(r: PartRow, sessionCreated: unknown): boolean {
   const created = timestampMs(r.msg_clock) ?? timestampMs(r.msg_time_created);
