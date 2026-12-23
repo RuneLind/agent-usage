@@ -1174,7 +1174,8 @@ export function makeIngestLogger(
     const opencode =
       counts.opencodeSkipped !== null
         ? `, opencode SKIPPED (${counts.opencodeSkipped})`
-        : (counts.opencode ? `, ${num(counts.opencode)} new opencode rows` : "") +
+        : (counts.opencodeUnchanged ? ", opencode unchanged" : "") +
+          (counts.opencode ? `, ${num(counts.opencode)} new opencode rows` : "") +
           (counts.opencodePipeline
             ? `, ${num(counts.opencodePipeline)} opencode pipeline rows offered`
             : "");

@@ -490,6 +490,11 @@ export interface IngestCounts {
    * window re-offers rows the store already holds.
    */
   opencodePipeline: number;
+  /**
+   * True when the opencode database was not opened because nothing about it had
+   * moved since the last complete pass. Set only then: it is not a skip.
+   */
+  opencodeUnchanged?: boolean;
 }
 
 /**
@@ -562,6 +567,7 @@ export function runIngest(store: SqliteStore, sources: IngestSources): IngestCou
     opencode: oc.added,
     opencodeSkipped: oc.skipped,
     opencodePipeline: oc.pipeline,
+    ...(oc.unchanged ? { opencodeUnchanged: true } : {}),
   };
 }
 

@@ -359,6 +359,12 @@ still admits only the configured labels on any run that carries a config.
   Claude ingest down with it. There is **no `immutable=1` fallback** — it would
   open a cleanly-closed database and also return torn reads from one opencode is
   actively writing.
+- **An unchanged database is not opened.** After a pass whose usage, file-touch
+  and pipeline reads all succeeded, the process remembers the size, mtime and
+  inode of the file and its `-wal`, plus the host, the repo-key inputs and the
+  stored watermark. While they all match, a pass returns `unchanged` (not
+  `skipped`), logs no warning, and a tick line that prints anyway carries
+  `, opencode unchanged`. The first pass after a start always reads.
 - **The counters are per provider.** `ingest`/`sync` print `Claude message rows`
   and `opencode message rows` separately, and always print an opencode line —
   `no database configured` and `SKIPPED — <reason>` included, because "not
