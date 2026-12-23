@@ -6622,7 +6622,11 @@ export class SqliteStore
     // Prefiltered on the word; `silenceFlags` applies the template itself.
     const verifyLaunches = this.db
       .query(
-        `SELECT p.tool_use_id AS toolUseId, p.session_id AS sessionId, p.timestamp, p.quote FROM pipeline_event p
+        `SELECT p.tool_use_id AS toolUseId, p.session_id AS sessionId, p.timestamp, p.quote,
+                r.timestamp AS handedBackAt
+           FROM pipeline_event p
+           LEFT JOIN agent_links l ON l.tool_use_id = p.tool_use_id
+           LEFT JOIN review_run r ON r.agent_id = l.agent_id
           WHERE p.kind = 'review-launch' AND ${scoped("p")} AND p.quote LIKE '%verif%'
             AND ${notHookRefused("p")}
           ORDER BY p.timestamp, p.seq, p.rowid`,
@@ -6788,7 +6792,7 @@ export class SqliteStore
               l.agent_id AS agentId,
               r.findings_count AS findingsCount, r.empirical AS empiricalInt,
               COALESCE(r.verdict_quote, '') AS verdictQuote,
-              r.agent_id IS NOT NULL AS hasVerdictInt, p.quote AS quote
+              r.agent_id IS NOT NULL AS hasVerdictInt, r.timestamp AS handedBackAt, p.quote AS quote
          FROM pipeline_event p
          LEFT JOIN agent_links l ON l.tool_use_id = p.tool_use_id
          LEFT JOIN review_run r ON r.agent_id = l.agent_id`;
@@ -7129,6 +7133,7 @@ export class SqliteStore
       verdictQuote: r.verdictQuote,
       hasVerdict: !!r.hasVerdictInt,
       parentAgentId: r.parentAgentId ?? null,
+      handedBackAt: r.handedBackAt ?? null,
       quote: r.quote ?? null,
       ...(r.isForkInt ? { isFork: true } : {}),
     }));

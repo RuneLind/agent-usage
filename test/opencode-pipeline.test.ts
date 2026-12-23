@@ -301,6 +301,18 @@ describe("readOpencodePipeline: merges", () => {
     expect(kinds(read().events)).toEqual(["merge-cmd", "merge-ok", "verb-flags"]);
   });
 
+  test("a leading `# verify:` line on a shell call is a statement, completed or errored; under `# gate:` a copy (v43)", () => {
+    const line = "verify pass (acme/app#9 fix round 1, 1 items): 0 findings, 0 defects (0 injected) — red→green 1/1 — merging";
+    const ran = bash("ses_root", T0, `# verify: ${line}\ntrue`);
+    const failed = bash("ses_root", T0 + 1, `# verify: ${line}\nfalse`, { status: "error", exit: null });
+    bash("ses_root", T0 + 2, `# gate: review floor: 2 finders\n# verify: ${line}\ngh pr merge 9 --squash`);
+    const verify = read().events.filter((e) => e.kind === "gate-verify");
+    expect(verify.map((e) => [e.toolUseId, e.quote, e.provider])).toEqual([
+      [ran, line, "opencode"],
+      [failed, line, "opencode"],
+    ]);
+  });
+
   test("the watermark windows the read, with the shared overlap", () => {
     bash("ses_root", T0, "gh pr merge 1 --squash");
     // Message time_updated is T0 + 1000: inside the hour's overlap, then past it.

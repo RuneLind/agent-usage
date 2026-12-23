@@ -93,7 +93,7 @@ import { dirname, join } from "node:path";
  * current one — is in `docs/pipeline-markers-changelog.md`. A bump adds its
  * entry there.
  */
-export const PIPELINE_MARKERS_VERSION = 41;
+export const PIPELINE_MARKERS_VERSION = 43;
 
 /**
  * The other end of the contract, pinned to a commit — PROVENANCE, not the alarm.
@@ -6179,22 +6179,26 @@ function gatesInLine(
 }
 
 /**
- * THE `# verify:` CHANNEL (markers v40, round-20 P1, E8): a held implementer
- * launch may carry its verify line as a `# verify: <line>` comment at the top
- * of its prompt, and that line IS the statement, as `# gate:` is on a merge
- * command. claude-skills `hooks/verify-gate-deny.sh` reads the same lines with
- * this anchor: case-sensitive, leading only (blank lines allowed, the first
- * other line ends the block), the text after `verify:` read by the prose
- * grammar (`gatesInLine`). A reviewer launch's `# verify:` line is no
- * statement: the extractor reads it only on `IMPLEMENTER_AGENT_TYPES`.
+ * THE `# verify:` CHANNEL: a `# verify: <line>` comment at the top of a tool
+ * call IS the statement of a verify line or a skipped pass, as `# gate:` is on
+ * a merge command. Two calls carry it: an implementer launch's prompt (v40,
+ * round-20 P1, E8) and any Bash command (v43), whatever its result, because
+ * Claude Code can store prose between tool calls only as a paraphrase and
+ * stores a call word for word. claude-skills `hooks/verify-gate-deny.sh`
+ * reads the same lines with this anchor: case-sensitive, leading only (blank
+ * lines allowed, the first other line ends the block, a `# gate:` line
+ * included), the text after `verify:` read by the prose grammar
+ * (`gatesInLine`). So a `# verify:` line under a `# gate:` line is a copy. A
+ * reviewer launch's is no statement: the extractor reads launches only on
+ * `IMPLEMENTER_AGENT_TYPES`.
  * Shared case table: `test/fixtures/verify-answer-cases.json`.
  */
 export const VERIFY_COMMENT_RE = /^[ \t]*#[ \t]*verify:[ \t]*/;
 
-/** The text after `verify:` of each leading `# verify:` line of a launch prompt. */
-export function leadingVerifyComments(prompt: string): string[] {
+/** The text after `verify:` of each leading `# verify:` line of a launch prompt or a Bash command. */
+export function leadingVerifyComments(text: string): string[] {
   const out: string[] = [];
-  for (const line of prompt.split("\n")) {
+  for (const line of text.split("\n")) {
     if (!line.trim()) continue;
     const m = VERIFY_COMMENT_RE.exec(line);
     if (!m) break;
@@ -6204,8 +6208,8 @@ export function leadingVerifyComments(prompt: string): string[] {
 }
 
 /** The leading `# verify:` lines that state a verify line `gatesInLine` mints, quoted. */
-export function verifyCommentStatements(prompt: string): string[] {
-  return leadingVerifyComments(prompt)
+export function verifyCommentStatements(text: string): string[] {
+  return leadingVerifyComments(text)
     .filter((rest) => gatesInLine(rest).some((g) => g.kind === "gate-verify"))
     .map((rest) => quote(rest));
 }
@@ -6703,6 +6707,10 @@ export function pipelineEventsFromEntry(
     const raw = block.input?.command;
     if (typeof raw !== "string" || !raw) continue;
     const command = raw.slice(0, MAX_MARKER_TEXT_LEN);
+    // The command's leading `# verify:` lines (v43), as on a launch above.
+    verifyCommentStatements(command).forEach((q, k) =>
+      push("gate-verify", seq + k * LAUNCH_REF_SEQ_STRIDE, q, { toolUseId: id }),
+    );
     // THE LEADING `#` COMMENTS COME OUT FIRST (v13) — before the heredoc split
     // and before the lexer, because a leading comment is neither. See
     // `maskLeadingComments` for the two merges this lost.

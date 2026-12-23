@@ -227,5 +227,809 @@
       }
     ],
     "rounds": 1
+  },
+  {
+    "note": "v43: two passes on one target and round, each back before its own equal line, are two",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: the same with both lines on Bash commands",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "command",
+        "sec": 110,
+        "text": "# verify: verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\ntrue"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "command",
+        "sec": 410,
+        "text": "# verify: verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\ntrue"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: two passes both back, both equal lines in one message: two",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 200,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 130,
+        "back": 210,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 220,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\nverify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: two passes both back, both equal lines on one Bash command: two",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 200,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 130,
+        "back": 210,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "command",
+        "sec": 220,
+        "text": "# verify: verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\n# verify: verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\ntrue"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: two passes both back, the second line in a later message with another disposition: two",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 200,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 130,
+        "back": 210,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 220,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 240,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: two passes both back, the same text repeated in a later message: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 200,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 130,
+        "back": 210,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 220,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 240,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: ...repeated with other emphasis, list mark and case: the same text, so one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 200,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 130,
+        "back": 210,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 220,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 240,
+        "text": "- **Verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected)** — red→green 2/2 — merging"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: two passes both back, each with an equal bracketed skip of another reason: two",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 200,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 130,
+        "back": 210,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 220,
+        "text": "verify pass skipped (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): comments only"
+      },
+      {
+        "channel": "prose",
+        "sec": 240,
+        "text": "verify pass skipped (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): docs only"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: one pass, the line in prose and again on a Bash command: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "command",
+        "sec": 120,
+        "text": "# verify: verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\ntrue"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: one pass, the line on two Bash commands: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "command",
+        "sec": 110,
+        "text": "# verify: verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\ntrue"
+      },
+      {
+        "channel": "command",
+        "sec": 120,
+        "text": "# verify: verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\nbun test"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: one pass, a reworded recap: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 600,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: one pass, both equal lines in one message: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\nverify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: a second pass launched but not back before the second line: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 900,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: a second pass with no recorded hand-back: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: a second pass launched before the first line and back after it: two",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 130,
+        "back": 300,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 310,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: a second pass on another PR: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/913\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: a second pass on another round: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 2 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: a second pass on another batch: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 batch 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1 batch 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 batch 2 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1 batch 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: two passes folded by the 120 s fan-out: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 60,
+        "back": 110,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 120,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 140,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: a fan-out with one member not back is no second pass: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 310,
+        "back": 900,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: a third equal line after two passes answers nothing: two",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 420,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: a line of another tally answers the second pass, so a later recap folds: two",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 1 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 420,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: two passes on two PRs with an equal line each: two scopes, two statements",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 130,
+        "back": 210,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/913\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 220,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 230,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/913 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: two passes with a weakly scoped line each: one, as before",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (closing fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (closing fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: two passes with an unscoped line each: one, as before",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: a fan-out with a member whose hand-back is not recorded is no second pass: one",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 310,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: two passes both back, the line, then a later message stating it twice: two",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 200,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 130,
+        "back": 210,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 220,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 240,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging\nverify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      }
+    ],
+    "rounds": 2
+  },
+  {
+    "note": "v43: two passes with a line of no round number each: one, as before",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 110,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "pass",
+        "sec": 300,
+        "back": 400,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 410,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 1
+  },
+  {
+    "note": "v43: a line answers the pass that handed back first, here one whose brief names no round: a round-2 recap finds none left",
+    "lines": [
+      {
+        "channel": "pass",
+        "sec": 0,
+        "back": 100,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nScoped verify pass on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 10,
+        "back": 150,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 1 on the PR."
+      },
+      {
+        "channel": "pass",
+        "sec": 20,
+        "back": 155,
+        "text": "Review target: https://github.com/RuneLind/muninn/pull/912\n\nAdversarial verify of fix round 2 on the PR."
+      },
+      {
+        "channel": "prose",
+        "sec": 160,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 1, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 170,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 2, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — merging"
+      },
+      {
+        "channel": "prose",
+        "sec": 180,
+        "text": "verify pass (https://github.com/RuneLind/muninn/pull/912 fix round 2, 2 items): 0 findings, 0 defects (0 injected) — red→green 2/2 — next page"
+      }
+    ],
+    "rounds": 2
   }
 ]
