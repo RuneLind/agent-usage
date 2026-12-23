@@ -318,4 +318,17 @@ describe("SessionAggregateMemo — order, reverse index, eviction, set changes",
       expect([...memo.campaignUsage(ids)]).toEqual([...store.campaignUsage(ids)]);
     }
   });
+
+  test("a session idle for 64 reads leaves the memo at the sweep; one idle for 63 stays", () => {
+    seed();
+    const memo = new SessionAggregateMemo(store);
+    for (let r = 1; r <= 63; r++) memo.planSessionAggregates(["s1"]);
+    memo.planSessionAggregates(ALL); // read 64, a sweep: s3 is last read here
+    memo.planSessionAggregates(["s2"]); // read 65: s2 is last read here
+    for (let r = 66; r <= 128; r++) memo.planSessionAggregates(["s1"]); // read 128 sweeps
+    memo.planSessionAggregates(["s2"]);
+    expect(memo.lastMisses).toBe(0);
+    memo.planSessionAggregates(["s3"]);
+    expect(memo.lastMisses).toBe(1);
+  });
 });

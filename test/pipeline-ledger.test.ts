@@ -8607,6 +8607,25 @@ describe("v19 fix round 1: one canonical (repo, PR) is one merge", () => {
     );
     expect(canonRepoKey("/src/huginn-worktrees/a", undefined, new Set(["/src/huginn"]))).toBe("/src/huginn");
   });
+
+  test("canonRepoKey folds <X>-<suffix> onto the LONGEST known <X>", () => {
+    const known = new Set(["/src/nm-ai", "/src/nm-ai-grocerybot"]);
+    expect(canonRepoKey("/src/nm-ai-grocerybot-a-b", undefined, known)).toBe("/src/nm-ai-grocerybot");
+    expect(canonRepoKey("/src/nm-ai-pr14", undefined, known)).toBe("/src/nm-ai");
+  });
+
+  // Sessions run in scratch directories, so every <X> here is a known project.
+  const scratchAliases = repoAliasMap({ "example-org/app": "/tmp/app" });
+  test.each([
+    ["does not fold onto a scratch directory", "/private/tmp-x", undefined, "/private/tmp-x"],
+    ["does not fold onto a project in /tmp", "/tmp/app-fix", undefined, "/tmp/app-fix"],
+    ["does not fold onto a project in /var/folders", "/var/folders/ab/app-fix", undefined, "/var/folders/ab/app-fix"],
+    ["folds onto a project in /tmp that is a configured checkout", "/tmp/app-fix", scratchAliases, "/tmp/app"],
+    ["folds onto a project outside the scratch directories", "/src/app-fix", undefined, "/src/app"],
+  ])("canonRepoKey: <X>-<suffix> %s", (_rule, key, aliases, expected) => {
+    const known = new Set(["/private/tmp", "/tmp/app", "/var/folders/ab/app", "/src/app"]);
+    expect(canonRepoKey(key, aliases, known)).toBe(expected);
+  });
 });
 
 describe("v19 fix round 1: the gh path", () => {
@@ -8683,5 +8702,50 @@ describe("v19 fix round 1: the gh path", () => {
     const a = report.repos.find((r) => r.repo === "acme/a")!;
     expect(a).toMatchObject({ scanned: 0, deferred: 3 });
     expect(formatConfirmLine(a)).toBe("`acme/a` — 3 PRs deferred (budget) on acme/a (no checkout here)");
+  });
+});
+
+describe("a composed subject against the PR that landed", () => {
+  const API = "/acme/meadow-api";
+  const compose = (quote: string) =>
+    ev("squash-composed", 0, { prNumber: 7, toolUseId: "tu-c", repo: API, project: API, quote });
+
+  test.each([
+    // 3 shared words of 8 and 8: 6/16 = 0.375.
+    ["at 0.375 confirms", "Fix grid layout on narrow screens right now (#7)", "Fix grid overflow on small phones and tablets", "merged"],
+    // 1 shared word of 3 and 3: 2/6 = 0.33. The (#7) is not a word.
+    ["at 0.33 does not confirm", "Add retry logic (#7)", "Add cache layer (#7)", "composed-unconfirmed"],
+  ])("the limit is a word overlap of 0.37: a gh title %s", (_rule, quote, title, state) => {
+    const l = ledger({
+      merges: [compose(quote)],
+      confirms: [{ project: API, prNumber: 7, sha: "de3fc61", subject: title, confirmedAt: at(100), source: "gh" }],
+    });
+    expect(l.merges.map((m) => m.state)).toEqual([state as (typeof l.merges)[number]["state"]]);
+  });
+
+  const HOUR = 3600;
+  test.each([
+    ["24 h after the compose moves the row to its repo", 24 * HOUR, "/acme/meadow-web"],
+    ["over 24 h after the compose leaves the row's repo", 24 * HOUR + 1, API],
+    ["1 h before the compose moves the row to its repo", -HOUR, "/acme/meadow-web"],
+    ["over 1 h before the compose leaves the row's repo", -HOUR - 1, API],
+  ])("a PR that landed %s", (_when, landedSec, repo) => {
+    const subject = "8358 Fiks logging (#7)";
+    const l = ledger({
+      merges: [compose(subject)],
+      repoAliases: repoAliasMap({ "example-org/meadow-api": API, "example-org/meadow-web": "/acme/meadow-web" }),
+      exportedMerges: [
+        {
+          slug: "example-org/meadow-web",
+          prNumber: 7,
+          mergedAt: at(landedSec),
+          sha: "abc125",
+          subject,
+          host: "macpro",
+          listedAt: at(landedSec + 600),
+        },
+      ],
+    });
+    expect(l.merges.find((m) => m.via === "squash-composed")!.repo).toBe(repo);
   });
 });

@@ -7,7 +7,7 @@ import { readBuildInfo, serveCommitLine } from "../src/buildinfo";
 function git(dir: string, ...args: string[]): string {
   const r = Bun.spawnSync(
     ["git", "-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...args],
-    { stdout: "pipe", stderr: "pipe" },
+    { env: { ...process.env }, stdout: "pipe", stderr: "pipe" },
   );
   if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${r.stderr.toString()}`);
   return r.stdout.toString().trim();
