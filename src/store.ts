@@ -2270,8 +2270,8 @@ export const notHookRefused = (alias: string): string =>
 
 /**
  * The review launches whose brief can be a verify pass: a superset of the two
- * openings `readVerifyLines` applies. The evidence-session read and the launch
- * read both use it, so a session with such a launch in the window is read whole.
+ * openings `readVerifyLines` applies. The session read and the launch read both
+ * use it, so a session with such a launch in the window is read whole.
  */
 const maybeVerifyBrief = (alias: string): string =>
   `${alias}.kind = 'review-launch' AND (${alias}.quote LIKE '%verif%' OR ${alias}.quote LIKE '%fix%round%')`;
@@ -6472,7 +6472,7 @@ export class SqliteStore
       return iso(ms);
     };
 
-    // THE SESSIONS, four sources, and a session added needlessly is harmless:
+    // THE SESSIONS, five sources, and a session added needlessly is harmless:
     // its rows are windowed like any other's (by `windowAt`), and the more of
     // the corpus a window loads the closer it is to the open-ended run it must
     // equal on the rows it reports (round-20 P4).
@@ -6550,7 +6550,19 @@ export class SqliteStore
           )
           .all(...(first as never[])) as { n: number }[]).map((r) => r.n)
       : [];
-    const sessionIds = [...new Set([...first, ...byPr(firstPrs)])].sort();
+    // 5. Every session with a verify line or a verify launch in the window (a
+    //    day of margin on both ends): whether a line opens a round depends on
+    //    the passes, lines and merges of its session before it, however old.
+    const winFrom = iso(sinceMs - DAY);
+    const winTo = untilSql(DAY);
+    const byVerify = sessionsOf(
+      `SELECT DISTINCT session_id AS s FROM pipeline_event p
+        WHERE (p.kind = 'gate-verify' OR (${maybeVerifyBrief("p")}))
+          AND session_id IS NOT NULL AND timestamp >= ?1 AND timestamp < ?2`,
+      winFrom,
+      winTo,
+    );
+    const sessionIds = [...new Set([...first, ...byPr(firstPrs), ...byVerify])].sort();
 
     const base = this.ledgerInputForSessions(sessionIds, {
       ...opts,
@@ -6567,10 +6579,10 @@ export class SqliteStore
     // compose, and a launch just before `until` sees a statement just after
     // it. A silence is a fact about one session's launches, statements and
     // merges (`silenceFlags`), so a session read whole is read exactly as the
-    // open-ended run reads it. The evidence sessions are the loaded ones, the
-    // sessions of every review launch loaded, and every session with a verify
-    // launch in the window. The counts (`verifyRounds`, the class and rebuild
-    // checks) stay the window's own statements: the ledger cuts them.
+    // open-ended run reads it. The evidence sessions are the loaded ones and
+    // the sessions of every review launch loaded. The counts (`verifyRounds`,
+    // the class and rebuild checks) stay the window's own statements: the
+    // ledger cuts them.
     //
     // `gate-verify` is not in `pipeline_gate_event` (it is never associated
     // with a merge), and the fix round of a PR-per-session campaign lands in
@@ -6580,19 +6592,8 @@ export class SqliteStore
     // round 1): the dedup takes the LAST statement of a key, and a recap
     // restates several rounds inside one turn, so `seq` and `rowid` break the
     // ties `timestamp` leaves.
-    const winFrom = iso(sinceMs - DAY);
-    const winTo = untilSql(DAY);
     const evidence = [
-      ...new Set([
-        ...sessionIds,
-        ...base.reviews.map((r) => r.sessionId).filter((x): x is string => !!x),
-        ...sessionsOf(
-          `SELECT DISTINCT session_id AS s FROM pipeline_event p
-            WHERE ${maybeVerifyBrief("p")} AND session_id IS NOT NULL AND timestamp >= ?1 AND timestamp < ?2`,
-          winFrom,
-          winTo,
-        ),
-      ]),
+      ...new Set([...sessionIds, ...base.reviews.map((r) => r.sessionId).filter((x): x is string => !!x)]),
     ];
     const evHoles = evidence.map(() => "?").join(", ");
     const scoped = (alias: string) =>

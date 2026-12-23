@@ -74,7 +74,7 @@ const resultOf = (id: string, content: string, isError: boolean, sec: number) =>
   message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] },
 });
 /** Ingest entries into a fresh store and read the ledger's input and ledger back. */
-const ledgerOf = (entries: object[], handBacks: { id: string; at: string | null }[] = [], sinceIso = "2026-12-01T08:00:00.000Z") => {
+const ledgerOf = (entries: object[], handBacks: { id: string; at: string | null }[] = [], sinceIso = "2026-12-01T08:00:00.000Z", untilIso?: string) => {
   const state = newPipelineScanState();
   const store = new SqliteStore(join(dir, `v40-${Math.random()}.db`), { host: "h" });
   try {
@@ -87,7 +87,7 @@ const ledgerOf = (entries: object[], handBacks: { id: string; at: string | null 
         verdictQuote: "Verdict: 0 findings", source: "handback", markersVersion: PIPELINE_MARKERS_VERSION, parentAgentId: null, isFork: false,
       });
     }
-    const input = store.pipelineLedgerInput(sinceIso);
+    const input = store.pipelineLedgerInput(sinceIso, { untilIso });
     return { input, ledger: buildPipelineLedger(input) };
   } finally {
     store.close();
@@ -365,4 +365,76 @@ describe("the Bash channel and separate lines (v43)", () => {
     expect(rounds(at(-10))).toBe(2);
     expect(rounds(at(2 * DAY))).toBe(2);
   });
+
+  const DAY = 86_400;
+  const said = (id: string, sec: number, text: string) => bash(id, `# verify: ${text}\ntrue`, sec);
+  const asked = (id: string, sec: number, opening: string) => ({
+    ...entry(launch("code-reviewer", `Review target: ${URL}\n\n${opening}`).map((b) => ({ ...b, id }))),
+    uuid: `u-${id}`,
+    timestamp: at(sec),
+  });
+
+  // Fix round 2 batch 2: a session with no launch and no merge near the window.
+  test("a verify line in the window reads its session's older launches", () => {
+    const entries = [pass("a", 0), pass("b", 300), said("v1", 2 * DAY + 200, LINE), said("v2", 2 * DAY + 260, reworded)];
+    const backs = [{ id: "a", at: at(100) }, { id: "b", at: at(400) }];
+    const rounds = (sinceIso: string) => ledgerOf(entries, backs, sinceIso).ledger.compliance.verifyRounds;
+    expect(rounds(at(-10))).toBe(2);
+    expect(rounds(at(2 * DAY))).toBe(2);
+  });
+
+  test("...and its rounds, skips and silences outside the window stay out of the counts", () => {
+    const other = LINE.replace("round 1", "round 2");
+    const skip = `verify pass skipped (${URL} fix round 3, 1 items): comments only`;
+    const entries = [
+      asked("z", -600, "Adversarial verify of fix round 9 on the PR."),
+      pass("a", 0), pass("b", 300), said("v0", 500, other), said("s0", 510, skip),
+      said("v1", 3 * DAY + 200, LINE), said("v2", 3 * DAY + 260, reworded),
+      said("v3", 6 * DAY, other.replace("round 2", "round 4")), said("s1", 6 * DAY + 10, skip.replace("round 3", "round 5")),
+      asked("y", 6 * DAY + 20, "Adversarial verify of fix round 8 on the PR."),
+    ];
+    const backs = [{ id: "a", at: at(100) }, { id: "b", at: at(400) }];
+    const counts = (sinceIso: string, untilIso?: string) => {
+      const { compliance, silences } = ledgerOf(entries, backs, sinceIso, untilIso).ledger;
+      return [compliance.verifyRounds, compliance.verifySkips, silences.map((f) => f.kind)];
+    };
+    expect(counts(at(-DAY))).toEqual([4, 2, ["verify-unstated", "verify-unstated"]]);
+    expect(counts(at(3 * DAY), at(4 * DAY))).toEqual([2, 0, []]);
+  });
+
+  test("...and the merges that say which older skip restates which", () => {
+    const entries = [
+      pass("a", 0), pass("b", 150), said("s0", 280, "verify pass skipped: comments only"),
+      bash("m", `${GATE}\ngh pr merge 5 --squash`, 300), resultOf("m", "✓ Squashed and merged pull request #5", false, 301),
+      said("s1", 400, `verify pass skipped (${URL} fix round 1, 1 items): comments only`),
+      said("v1", 3 * DAY, LINE), said("v2", 3 * DAY + 60, reworded),
+    ];
+    const backs = [{ id: "a", at: at(100) }, { id: "b", at: at(250) }];
+    const open = ledgerOf(entries, backs, at(-10)).input;
+    const since = at(3 * DAY - 60);
+    expect(buildPipelineLedger({ ...open, sinceIso: since }).compliance.verifyRounds).toBe(1);
+    expect(ledgerOf(entries, backs, since).ledger.compliance.verifyRounds).toBe(1);
+  });
+
+  test("the launch read takes review launches only, and no refused one", () => {
+    const { input, ledger } = ledgerOf([
+      pass("a", 0), said("v1", 110, LINE),
+      pass("t9", 3 * DAY), resultOf("t9", REFUSAL, true, 3 * DAY + 1),
+    ]);
+    expect(input.verifyEvents!.map((e) => e.quote)).toEqual([LINE]);
+    expect(input.verifyLaunches!.map((l) => l.toolUseId)).toEqual(["a"]);
+    expect(ledger.silences).toEqual([]);
+  });
+
+  test.each([["Fresh verifier for the PR."], ["Scoped verify pass on the PR."], ["Re-check the diff of fix round 1."]])(
+    "a session whose only launch in the window opens with `%s` is read whole",
+    (opening) => {
+      const { input, ledger } = ledgerOf(
+        [asked("a", 0, opening), said("v1", 3 * DAY, LINE)], [{ id: "a", at: at(100) }], at(-10), at(1000),
+      );
+      expect(input.verifyLaunches!.map((l) => l.toolUseId)).toEqual(["a"]);
+      expect(input.verifyEvents!.map((e) => e.quote)).toEqual([LINE]);
+      expect(ledger.silences).toEqual([]);
+    },
+  );
 });

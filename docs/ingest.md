@@ -2504,8 +2504,11 @@ rows and flags inside it: `SqliteStore.pipelineLedgerInput` loads the
 sessions with a merge event in the window (both ends padded), the sessions
 holding any merge event of a PR number confirmed in it (any repo key: E5's
 move, the subject fallback and the export confirm under another key), the
-numberless merge commands that may be its merges, and every other session
-holding one of those sessions' PR numbers (the cross-session absorb).
+numberless merge commands that may be its merges, every other session
+holding one of those sessions' PR numbers (the cross-session absorb), and
+every session with a verify line or a verify launch in the window (a day of
+margin): whether a line opens a round depends on its session's older passes,
+lines and merges.
 The evidence (verify lines, fix-loop checks, verify launches) is read whole
 for every evidence session, and the ledger computes the silences over all of
 it before keeping the window's, so a row moved to a later window keeps its
