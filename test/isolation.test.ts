@@ -15,10 +15,15 @@ test("the default config is a path that does not exist", () => {
 });
 
 test("git reads no global or system config, in a child too", () => {
-  for (const scope of ["--global", "--system"]) {
-    const r = Bun.spawnSync(["git", "config", scope, "--list"], { env: { ...process.env } });
-    expect(r.stdout.toString()).toBe("");
-  }
+  // Not `git config --system --list`: naming a scope reads its file even with GIT_CONFIG_NOSYSTEM.
+  // The system file is made here: this machine may have none.
+  const system = join(tempDir("cu-gitsys-"), "gitconfig");
+  writeFileSync(system, "[user]\n\tname = system\n");
+  const r = Bun.spawnSync(["git", "config", "--list", "--show-scope"], {
+    env: { ...process.env, GIT_CONFIG_SYSTEM: system },
+  });
+  expect(r.exitCode).toBe(0);
+  expect(r.stdout.toString()).not.toMatch(/^(global|system)\t/m);
 });
 
 test("realTool passes over a wrapper that is first on PATH", () => {
