@@ -1,6 +1,6 @@
 // The Host and Origin check, asked over a raw socket: `fetch` writes its own
 // `Host`, and an HTTP/1.0 request without one cannot be spelled with it.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
@@ -36,10 +36,10 @@ afterAll(() => {
 });
 
 /** Send raw request text and return everything the server writes back. */
-function send(text: string): Promise<string> {
+function send(text: string, port = running.port): Promise<string> {
   return new Promise((resolve, reject) => {
     let out = "";
-    const c = connect(running.port, "127.0.0.1", () => c.write(text));
+    const c = connect(port, "127.0.0.1", () => c.write(text));
     c.on("data", (d) => (out += d));
     c.on("close", () => resolve(out));
     c.on("error", reject);
@@ -122,6 +122,69 @@ describe("Host", () => {
     }
     expect(await ask("HEAD", "/api/version", "evil.example")).toBe(403);
   });
+  test("the 403 says which check refused, and what to do about a name", async () => {
+    const post = (host: string, origin: string) =>
+      send(
+        `POST /api/reaper HTTP/1.1\r\nHost: ${host}\r\nOrigin: ${origin}\r\n` +
+          "Content-Length: 0\r\nConnection: close\r\n\r\n",
+      );
+    expect(await post("evil.example", "http://evil.example")).toEndWith(
+      '{"error":"host not allowed; a dotted name needs an entry in config.allowedHosts"}',
+    );
+    expect(await post("localhost", "http://evil.example")).toEndWith(
+      '{"error":"cross-origin POST refused"}',
+    );
+  });
+  // Accepted by the check, but no URL can be built from them.
+  for (const host of ["localhost:99999", "localhost:65536", "xn--a", "4294967296"]) {
+    test(`answers ${host} with a 400, not a 500`, async () => {
+      expect(await ask("GET", "/api/version", host)).toBe(400);
+      expect(await ask("POST", "/api/reaper", host)).toBe(400);
+      const res = await send(`GET /api/version HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`);
+      expect(res).toEndWith('{"error":"malformed host"}');
+    });
+  }
+  test("the highest port is still a valid Host", async () => {
+    expect(await ask("GET", "/api/version", "localhost:65535")).toBe(200);
+  });
+
+  test("accepts every name --host binds, and no other", async () => {
+    // The names need not resolve here: each listener is moved to loopback.
+    const bind = Bun.serve;
+    const spy = spyOn(Bun, "serve").mockImplementation(((o: object) =>
+      bind({ ...o, hostname: "127.0.0.1", port: 0 } as never)) as never);
+    let named: RunningServer;
+    try {
+      named = await startServer({
+        store,
+        roots: [],
+        heartbeatPath: null,
+        rateLimitsDir: join(dir, "none"),
+        port: 8799,
+        host: "Example-Mini.local, second.example.",
+        allowedHosts: ["Usage.Example.net"],
+      });
+    } finally {
+      spy.mockRestore();
+    }
+    try {
+      const status = async (host: string) =>
+        statusOf(
+          await send(
+            `GET /api/version HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`,
+            named.port,
+          ),
+        );
+      expect(await status("Example-Mini.local:8799")).toBe(200); // as the url spells it
+      expect(await status("example-mini.local.")).toBe(200);
+      expect(await status("SECOND.example")).toBe(200);
+      expect(await status("usage.example.net")).toBe(200); // the config's still count
+      expect(await status("evil.example")).toBe(403);
+      expect(await status("evil.example-mini.local")).toBe(403);
+    } finally {
+      named.stop();
+    }
+  });
 });
 
 describe("Origin on a POST", () => {
@@ -181,11 +244,11 @@ describe("Origin on a POST", () => {
 describe("config.allowedHosts", () => {
   const parse = (v: unknown) => parseConfig(JSON.stringify({ allowedHosts: v })).allowedHosts;
 
-  test("takes host names, and the example config's own value", () => {
+  test("takes host names; the example config accepts none", () => {
     expect(parse(["usage.example.net"])).toEqual(["usage.example.net"]);
     expect(parse(undefined)).toBeUndefined();
     const example = readFileSync(join(import.meta.dir, "..", "claude-usage.example.json"), "utf8");
-    expect(parseConfig(example).allowedHosts).toEqual(["example-mini.tailnet0000.ts.net"]);
+    expect(parseConfig(example).allowedHosts).toEqual([]);
   });
 
   test("reaches the server from the config file", async () => {

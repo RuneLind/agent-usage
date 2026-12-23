@@ -910,13 +910,14 @@ export async function handleRequest(
   table: RouteTable,
   allowedHosts?: readonly string[],
 ): Promise<Response> {
-  // Before `new URL`, which throws on the relative `req.url` of a Host-less request.
   const refused = refuse(req, allowedHosts);
   if (refused) return refused;
   // Parsed ONCE — the pathname and the query come off the same object, as they
   // did in the `handle` preamble. `/api/live` is polled every 10 s per open
   // browser, so a second parse here is a second parse on the hot path.
-  const url = new URL(req.url);
+  const url = URL.parse(req.url);
+  // An accepted `Host` can still make no URL: `localhost:99999`, `xn--a`.
+  if (!url) return json({ error: "malformed host" }, 400);
   const entry = table.get(url.pathname);
   if (!entry) return json({ error: "not found" }, 404);
   const method =

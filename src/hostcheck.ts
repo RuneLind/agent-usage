@@ -15,7 +15,12 @@ export function parseAuthority(value: string): { name: string; port: number | nu
   return name ? { name, port: m[2] ? Number(m[2]) : null } : null;
 }
 
-/** Whether `Host` is a name no public website can hold, or one in `allowed`. */
+/**
+ * Whether `Host` is an IP address, a name with no dot, `host.docker.internal`,
+ * or a name in `allowed`. A dotless name is taken for a machine's own name;
+ * that is not proof, as a few top-level domains have addresses of their own and
+ * a hostile network's DNS can answer for any name.
+ */
 export function hostAllowed(host: string | null, allowed: readonly string[] = []): boolean {
   const name = host === null ? undefined : parseAuthority(host)?.name;
   if (name === undefined) return false;

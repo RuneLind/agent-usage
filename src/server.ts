@@ -316,7 +316,10 @@ export interface StartServerOptions {
    * `SyncConfig.hiddenProviders`). Absent, every provider the database holds.
    */
   hiddenProviders?: readonly string[];
-  /** `config.allowedHosts` — dotted names a request may use as its `Host`. */
+  /**
+   * `config.allowedHosts` — dotted names a request may use as its `Host`,
+   * beside the names in `host`, which are always accepted.
+   */
   allowedHosts?: readonly string[];
   /**
    * Mirror file for the live heartbeat store, so a restart doesn't blank the
@@ -743,6 +746,8 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
         "give one address or a comma list (omit it entirely for 127.0.0.1)",
     );
   }
+  // A name the operator binds is one the dashboard is opened under.
+  const allowedHosts = [...(opts.allowedHosts ?? []), ...hosts];
   const port = opts.port ?? 8787;
   // `port: 0` asks the OS to pick, and it picks PER LISTENER — two hosts would
   // land on two different ports, making the single `port` this returns a lie for
@@ -1319,7 +1324,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
         port,
         hostname,
         fetch: (req) =>
-          handleRequest(req, routes, opts.allowedHosts).catch(
+          handleRequest(req, routes, allowedHosts).catch(
             (err) => json({ error: String(err?.message ?? err) }, 500),
           ),
       }));

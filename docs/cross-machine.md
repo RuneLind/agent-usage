@@ -91,7 +91,8 @@ cp claude-usage.example.json claude-usage.json
 - `allowedHosts` (optional, default none) — dotted host names the dashboard
   answers under, e.g. `["example-mini.tailnet0000.ts.net"]` if you open it by
   its Tailscale name or through `tailscale serve`. IP addresses and names with
-  no dot need no entry; any other name gets a 403. Exact names only: a scheme, a
+  no dot need no entry, and neither does a name in `--host`; any other name
+  gets a 403, a producer's posts included. Exact names only: a scheme, a
   port or a wildcard is a config error. See
   [the host check](./dashboard.md#the-host-check).
 - `fableWeeklyBudgetUSD` (optional) — calibration for the **estimated Fable

@@ -50,14 +50,26 @@ under. Without that, a website could point its own name at `127.0.0.1` (DNS
 rebinding) and read stored prompts through your browser.
 
 - **`Host`**, on every request: an IP address, a name with no dot (`localhost`,
-  `example-mini`), `host.docker.internal`, or a name in the config's
-  [`allowedHosts`](./cross-machine.md#config). Anything else, a missing
-  `Host` included, gets a **403**. The port is ignored.
+  `example-mini`), `host.docker.internal`, a name in `--host`, or a name in the
+  config's [`allowedHosts`](./cross-machine.md#config). Anything else, a missing
+  `Host` included, gets a **403**. The port is ignored, but one above 65535, or
+  a name that makes no valid URL, gets a **400**.
 - **`Origin`**, on every POST: absent (the capture scripts send none), or the
   same host and port as `Host`. Anything else, `null` included, gets a **403**.
 
-A dotted name always needs an `allowedHosts` entry: this machine's `*.ts.net`
-name (also behind `tailscale serve`), or its `.local` name.
+Other dotted names are refused because a website could own them. Names with no
+dot are accepted as machine names, but that is an assumption, not proof: a few
+top-level domains have addresses of their own, and a hostile network's DNS can
+answer for any name.
+
+A dotted name you did not put in `--host` needs an `allowedHosts` entry: this
+machine's `*.ts.net` name (also behind `tailscale serve`), or its `.local` name.
+
+**The capture and reaper scripts are checked too.** If a producer's dashboard URL
+(`CLAUDE_USAGE_DASHBOARD_IP`, or a `CLAUDE_USAGE_*_URL`) uses a dotted name, its
+posts get the 403 and the dashboard never sees them, until that name is in
+`allowedHosts` on the dashboard host. The scripts fail quietly by design, so
+none of them reports it.
 
 ## Auto-start with the first Claude session (SessionStart hook)
 

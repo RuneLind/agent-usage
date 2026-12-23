@@ -353,7 +353,7 @@ args=(run "$REPO/src/main.ts" serve --port "$PORT" --interval "${CLAUDE_USAGE_IN
 # A config file is optional (single-machine setups have none); pass it iff present.
 [ -f "$REPO/claude-usage.json" ] && args+=(--config "$REPO/claude-usage.json")
 # Always passed. Were it ever empty, serve refuses `--host ""`; leaving the flag
-# out would get serve's own default, every interface.
+# out would bind loopback only and drop a CLAUDE_USAGE_HOST that says otherwise.
 args+=(--host "$BIND_HOST")
 
 # The server must outlive this hook process and the terminal the session runs

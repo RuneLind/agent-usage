@@ -30,8 +30,9 @@ No runtime dependencies, no framework — just Bun and the standard library.
 > tool results from your local Claude Code transcripts. The dashboard serves
 > that material over HTTP with no authentication. `serve` binds `127.0.0.1` by
 > default; keep it there unless you have deliberately secured access to it. It
-> answers only under an IP address, a name with no dot, or a name in the
-> config's `allowedHosts`, so a website cannot read it through your browser
+> answers only under an IP address, a name with no dot, or a dotted name you
+> list in `--host` or the config's `allowedHosts`, so a website cannot point its
+> own dotted name at it and read it through your browser
 > ([the host check](./docs/dashboard.md#the-host-check)).
 >
 > `make install-serve` renders `127.0.0.1` into the LaunchAgent (or the systemd

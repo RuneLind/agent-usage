@@ -453,8 +453,8 @@ export interface SyncConfig {
    */
   hiddenProviders?: string[];
   /**
-   * Dotted host names the dashboard answers under, beside the IP addresses and
-   * dotless names it always accepts (`src/hostcheck.ts`). No scheme, port or
+   * Dotted host names the dashboard answers under, beside the names in `--host`
+   * and the IP addresses and dotless names it always accepts (`src/hostcheck.ts`). No scheme, port or
    * wildcard.
    */
   allowedHosts?: string[];
