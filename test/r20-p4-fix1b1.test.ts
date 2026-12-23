@@ -14,6 +14,7 @@ import { backfillMergedAt, ghApiFailure } from "../scripts/backfill-merged-at";
 import { CONFIRM_EXPORT_FILE } from "../src/confirm-export";
 import { MergeConfirmRefresher, classifyGhFailure } from "../src/merge-confirm";
 import { SqliteStore } from "../src/store";
+import { realTool } from "./capture-env.ts";
 
 const day = (d: number, hh = 12, mm = 0) => new Date(Date.UTC(2026, 10, d, hh, mm)).toISOString();
 const COMMITTED = "2026-11-17T09:19:08Z";
@@ -79,7 +80,7 @@ process.exit(1);
       repos.push({ path, sha: new TextDecoder().decode(Bun.spawnSync(["git", "-C", path, "rev-parse", "HEAD"]).stdout).trim() });
     }
     repos.forEach((r, i) => sc.row(r.path, 10 + i, r.sha));
-    symlinkSync(Bun.which("git")!, join(bin, "git"));
+    symlinkSync(realTool("git")!, join(bin, "git"));
     path0 = process.env.PATH;
     process.env.PATH = bin;
   });
