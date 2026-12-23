@@ -486,10 +486,16 @@ export interface IngestCounts {
   opencodeSkipped: string | null;
   /**
    * Pipeline-ledger rows the opencode pass OFFERED (`OpencodeIngestResult.
-   * pipeline`) — routinely non-zero on a caught-up pass, because the overlap
-   * window re-offers rows the store already holds.
+   * pipeline`) — routinely non-zero on a caught-up pass that reads, because the
+   * overlap window re-offers rows the store already holds. 0 when the database
+   * was unchanged and not read.
    */
   opencodePipeline: number;
+  /**
+   * True when the opencode database was not opened because nothing about it had
+   * moved since the last complete pass. Set only then: it is not a skip.
+   */
+  opencodeUnchanged?: boolean;
 }
 
 /**
@@ -562,6 +568,7 @@ export function runIngest(store: SqliteStore, sources: IngestSources): IngestCou
     opencode: oc.added,
     opencodeSkipped: oc.skipped,
     opencodePipeline: oc.pipeline,
+    ...(oc.unchanged ? { opencodeUnchanged: true } : {}),
   };
 }
 

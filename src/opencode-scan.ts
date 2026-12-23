@@ -20,7 +20,7 @@
 // because it must not be able to take the Claude ingest down with it.
 
 
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync, realpathSync, statSync } from "node:fs";
 import { capSessionTitle, SESSION_TITLE_MAX } from "./parse";
 import {
   OPENCODE_PROVIDER,
@@ -70,11 +70,72 @@ export interface OpencodeIngestResult {
    * THROW — see `ingestOpencode`.
    */
   skipped: string | null;
+  /**
+   * The database is the one the last complete pass read, so this pass did not
+   * open it. Not a `skipped`: nothing is wrong and nothing is missing.
+   */
+  unchanged: boolean;
+}
+
+/** What the last complete pass over one database read, and with which inputs. */
+interface PassMemory {
+  files: string;
+  host: string;
+  isProjectRoot: OpencodeIngestOptions["isProjectRoot"];
+  repoKeyOf: OpencodeIngestOptions["repoKeyOf"];
+  known: string;
+  watermark: number;
+}
+
+/**
+ * Per STORE, then per database path: a second store has none of the rows. In
+ * memory only, so a restart (the one way new code or a new config arrives)
+ * always reads.
+ */
+const lastPass = new WeakMap<SqliteStore, Map<string, PassMemory>>();
+
+/**
+ * The `-shm` header (both 48-byte copies), or "absent". SQLite writes a commit's
+ * frames, may fsync, and only then shows them to readers by rewriting this; a
+ * `stat` of the `-wal` alone can therefore be newer than what a read returns.
+ * KNOWN LIMIT: a writer killed between the two leaves a commit that only the next
+ * open of the database shows, so it waits for opencode's next start or ours.
+ * Closing the descriptor drops this process's POSIX locks on the file, which is
+ * safe because every opencode handle here is opened and closed synchronously.
+ */
+function shmHeader(path: string): string {
+  if (!statSync(path, { throwIfNoEntry: false })) return "absent";
+  const fd = openSync(path, "r");
+  try {
+    const header = Buffer.alloc(96);
+    return header.toString("hex", 0, readSync(fd, header, 0, header.length, 0));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Identity of the database, its `-wal` (where a live opencode's commits land
+ * first) and the commit readers see, or null when it cannot be told, which never
+ * matches. SQLite puts the sidecars beside the symlink's TARGET, hence
+ * `realpathSync`.
+ */
+function filesSignature(dbPath: string): string | null {
+  try {
+    const real = realpathSync(dbPath);
+    const stats = [real, `${real}-wal`].map((p) => {
+      const st = statSync(p, { bigint: true, throwIfNoEntry: false });
+      return st ? `${st.dev}:${st.ino}:${st.size}:${st.mtimeNs}` : "absent";
+    });
+    return [...stats, shmHeader(`${real}-shm`)].join("|");
+  } catch {
+    return null;
+  }
 }
 
 /** A pass that did nothing, and why. */
 function skip(reason: string): OpencodeIngestResult {
-  return { added: 0, read: 0, titles: 0, touches: 0, pipeline: 0, watermark: null, skipped: reason };
+  return { added: 0, read: 0, titles: 0, touches: 0, pipeline: 0, watermark: null, skipped: reason, unchanged: false };
 }
 
 /**
@@ -133,6 +194,12 @@ export interface OpencodeIngestOptions {
  * reported on the caller's warn channel and the pass returns `skipped`; the
  * watermark is left where it was, so the next pass retries the same window.
  *
+ * AN UNCHANGED DATABASE IS NOT OPENED (`unchanged`). Every pass scans whole
+ * tables, 5.9 s of a 9 s tick on a cold 2.6 GB snapshot. The stored watermark is
+ * part of the test, so a reset (a migration, another process) forces a read. The
+ * default `.git` check is not: a checkout that appears re-keys only the overlap
+ * window, and waits for the next push.
+ *
  * NO `immutable=1` FALLBACK. It would open a cleanly-closed database — and would
  * also silently return torn reads from one that opencode is actively writing,
  * because it asserts to SQLite that the file cannot change. Trading a skipped
@@ -154,6 +221,35 @@ export function ingestOpencode(
 
   const state = store.opencodeIngestState(dbPath);
   const since = state?.watermark ?? null;
+  let knownRepoKeys: ReturnType<SqliteStore["knownRepoKeys"]> | null = null;
+  try {
+    knownRepoKeys = store.knownRepoKeys();
+  } catch {
+    // Only the pipeline read needs them: it asks again, and reports the failure.
+  }
+  // BEFORE the reads: a file replaced during them then differs next pass.
+  const files = filesSignature(dbPath);
+  const known = knownRepoKeys && JSON.stringify([...new Set([...(opts.knownRepos ?? []), ...knownRepoKeys])].sort());
+  let passes = lastPass.get(store);
+  if (!passes) lastPass.set(store, (passes = new Map()));
+  const last = passes.get(dbPath);
+  if (
+    last &&
+    state?.v2Aware &&
+    last.watermark === state.watermark &&
+    last.files === files &&
+    last.host === opts.host &&
+    last.isProjectRoot === opts.isProjectRoot &&
+    last.repoKeyOf === opts.repoKeyOf &&
+    last.known === known
+  ) {
+    return {
+      added: 0, read: 0, titles: 0, touches: 0, pipeline: 0,
+      watermark: state.watermark, skipped: null, unchanged: true,
+    };
+  }
+  // Forgotten until this pass completes, however it ends.
+  passes.delete(dbPath);
   // A watermark a v1-only reader stored never covered `session_message`
   // (`migrateOpencodeV2Aware`): the v2 side reads from 0 once. It yields only
   // ids `message` lacks, so the cost is the v2-native rows.
@@ -226,6 +322,7 @@ export function ingestOpencode(
   // backfill script refills, and taking the watermark advance down with it would
   // make the usage rows be re-read forever.
   let touches = 0;
+  let touchesRead = false;
   try {
     const t = readOpencodeTouches(dbPath, {
       host: opts.host,
@@ -238,6 +335,7 @@ export function ingestOpencode(
     for (const row of agg.fileRows()) store.upsertSessionFile(row);
     for (const row of agg.jiraRows()) store.upsertSessionJira(row);
     touches = agg.size;
+    touchesRead = true;
   } catch (err) {
     const reason = (err instanceof Error ? err.message : String(err)) || "unknown error";
     warn(`[opencode] file-touch read failed (usage rows are unaffected): ${reason}`);
@@ -256,7 +354,7 @@ export function ingestOpencode(
       ...v2,
       ...(opts.isProjectRoot ? { isProjectRoot: opts.isProjectRoot } : {}),
       ...(opts.repoKeyOf ? { repoKeyOf: opts.repoKeyOf } : {}),
-      isKnownRepo: opencodeKnownRepoTest(opts.knownRepos, store.knownRepoKeys()),
+      isKnownRepo: opencodeKnownRepoTest(opts.knownRepos, knownRepoKeys ?? store.knownRepoKeys()),
     });
   } catch (err) {
     const reason = (err instanceof Error ? err.message : String(err)) || "unknown error";
@@ -266,6 +364,18 @@ export function ingestOpencode(
 
   // LAST, and only on a pass that got this far — see `setOpencodeWatermark`.
   store.setOpencodeWatermark(dbPath, result.watermark);
+  // After a soft failure the next pass reads again, but only from the watermark
+  // just stored minus the one-hour overlap: older missed rows need the backfill.
+  if (files !== null && known !== null && touchesRead && pipelineRead) {
+    passes.set(dbPath, {
+      files,
+      host: opts.host,
+      isProjectRoot: opts.isProjectRoot,
+      repoKeyOf: opts.repoKeyOf,
+      known,
+      watermark: result.watermark,
+    });
+  }
   return {
     added,
     read: result.rows.length,
@@ -274,6 +384,7 @@ export function ingestOpencode(
     pipeline,
     watermark: result.watermark,
     skipped: null,
+    unchanged: false,
   };
 }
 

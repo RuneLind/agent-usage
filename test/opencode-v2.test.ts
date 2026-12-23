@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -782,6 +782,7 @@ describe("fix round 1 batch 3, J9: a watermark a v1-only reader stored", () => {
       expect(first.watermark).toBe(watermark);
       // Once: the stored row is now v2-aware, so the next pass reads only the overlap.
       expect(s.opencodeIngestState(path)).toEqual({ watermark, v2Aware: true });
+      utimesSync(path, 1_700_000_000, 1_700_000_000); // an unchanged file is not read at all
       expect(ingest(s).read).toBe(1);
     } finally {
       s.close();
