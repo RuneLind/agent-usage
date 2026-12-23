@@ -1276,11 +1276,18 @@ Residuals, not fixed:
   disposition's first sentence, read as one text. One long line cut at two
   places, because a lead-in moved the cut, reads as two, and so does a bare tally
   repeated with a sentence added right after it.
-- `review_run` keeps an agent's last report, so an agent resumed after its first
-  report counts as back later than it was.
+- `review_run` holds one report per agent, the latest with a `Verdict:` line, else
+  the latest. An agent resumed after its first report can count as back later than
+  it was, and a line stated in between then does not answer it. The interim prose
+  of a killed reviewer counts as a hand-back.
 - Per-page passes launched within 120 s on one target are one pass.
-- A verify brief with no stored `review-launch` row (a general-purpose agent
-  whose brief does not open with the template) is no pass here.
+- A brief is read from its first 512 bytes. One with no stored `review-launch` row
+  (sent to an agent type that is not a reviewer, and not opening with the
+  template) is no pass here.
+- Two owners' repos of one name compare equal, and a session that states one round
+  both by slice and by PR can open a round too many.
+- The round key of a bare `#N` still reads the whole session, as before v43, so a
+  later line on another repo can split it.
 
 Two columns to read carefully:
 

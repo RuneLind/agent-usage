@@ -505,8 +505,8 @@ export interface LedgerReview {
   isFork?: boolean;
   /**
    * When the launch's agent handed its report back (v43): `review_run.timestamp`
-   * through `agent_links`, the agent's last report. Null or absent when none is
-   * recorded. Read by `separateVerifyLines`.
+   * through `agent_links`: the agent's latest report with a `Verdict:` line, else
+   * its latest report. Null or absent when none is recorded. Read by `separateVerifyLines`.
    */
   handedBackAt?: string | null;
   /** How `associateReviews` placed this launch on its row (v29) — see `ReviewPlacement`. */
@@ -1639,7 +1639,9 @@ export interface PipelineCompliance {
    *   rather than per row (`parseVerifyStatements`: a recap line restates
    *   several rounds and each one is a round) and deduplicated per (session,
    *   normalized PR scope, round, pass-or-skip, findings, defects) with the
-   *   LAST statement winning — see `verifyStatementKey`. A session recap
+   *   LAST statement winning — see `verifyStatementKey`. Since v43 a line that
+   *   ties an earlier one and answers another pass counts too
+   *   (`separateVerifyLines`). A session recap
    *   re-emits its verify lines and each re-emission is its own
    *   `pipeline_event` row.
    * `verifySkips` — stated SKIPS ("verify pass skipped: comments only", and the
@@ -5355,11 +5357,17 @@ export function readVerifyLines(
  * only after the 512-byte quote cut, or after the first sentence of their
  * disposition, read as one text. One long line cut at two places (a lead-in
  * moves the cut), and one with a sentence added right after a bare tally, read
- * as two. `review_run` keeps an agent's
- * last report, so an agent resumed after its first counts as back later than
- * it was. Per-page passes launched within `VERIFY_FANOUT_MS` on one target are
- * one pass. A verify brief the extractor stores no `review-launch` row for (a
- * general-purpose agent, an opening that is not the template's) is no pass here.
+ * as two. `review_run` holds one report per agent, the latest with a
+ * `Verdict:` line, else the latest: an agent resumed after its first report can
+ * count as back later than it was, and a line stated in between then does not
+ * answer it. The interim prose of a killed reviewer counts as a hand-back.
+ * Per-page passes launched within `VERIFY_FANOUT_MS` on one target are one
+ * pass. A brief is read from its first 512 bytes. A verify brief with no stored
+ * `review-launch` row is no pass here: one sent to an agent type that is not a
+ * reviewer, and that does not open with the template. Two owners' repos of one
+ * name compare equal. A session that states one round both by slice and by PR
+ * can open a round too many. The round KEY of a bare `#N` still reads the whole
+ * session, as before v43, so a later line on another repo can split it.
  */
 function separateVerifyLines(
   verifyEvents: readonly LedgerVerifyEvent[],
@@ -8662,7 +8670,11 @@ export function silenceFlags(
   reviews: readonly VerifyLaunchRow[],
   verifyEvents: readonly LedgerVerifyEvent[],
   fixLoopEvents: readonly LedgerFixLoopEvent[],
-  /** `verifyEvents` and `reviews` as read; the ledger passes the one its dedup reads (v43). */
+  /**
+   * `verifyEvents` and `reviews` as read; the ledger passes the one its dedup
+   * reads (v43). Its maps are keyed by the event OBJECTS, so a reading made from
+   * copies of `verifyEvents` does not fit.
+   */
   reading: VerifyReading = readVerifyLines(verifyEvents, reviews, merges),
 ): SilenceFlag[] {
   const out: SilenceFlag[] = [];
