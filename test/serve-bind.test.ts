@@ -97,7 +97,7 @@ describe("startServer bind addresses", () => {
     // ...while ABSENT still means the documented default.
     const running = await startServer({ ...opts(), port: 0 });
     try {
-      expect(running.url).toBe(`http://0.0.0.0:${running.port}`);
+      expect(running.url).toBe(`http://127.0.0.1:${running.port}`);
     } finally {
       running.stop();
     }

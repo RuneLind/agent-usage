@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { repoKeyResolver } from "./pipeline-ledger";
 import { DEFAULT_PROVIDER, isProvider, PROVIDERS } from "./providers";
+import { parseAuthority } from "./hostcheck";
 import type { RootConfig } from "./scan";
 import { shortHostname } from "./store";
 import { JIRA_KEY_PREFIXES, setJiraKeyPrefixes } from "./session-files";
@@ -451,6 +452,12 @@ export interface SyncConfig {
    * cannot be hidden — a dashboard with no provider to show is a config error.
    */
   hiddenProviders?: string[];
+  /**
+   * Dotted host names the dashboard answers under, beside the names in `--host`
+   * and the IP addresses and dotless names it always accepts (`src/hostcheck.ts`). No scheme, port or
+   * wildcard.
+   */
+  allowedHosts?: string[];
 }
 
 /**
@@ -836,6 +843,19 @@ export function parseConfig(text: string): SyncConfig {
     hiddenProviders = [...(v as string[])];
   }
 
+  let allowedHosts: string[] | undefined;
+  if (o.allowedHosts !== undefined) {
+    const v = o.allowedHosts;
+    const ok = (h: unknown) => typeof h === "string" && parseAuthority(h) !== null && !h.includes(":");
+    if (!Array.isArray(v) || !v.every(ok)) {
+      throw new Error(
+        "config.allowedHosts must be an array of host names, with no scheme, port or wildcard " +
+          '(e.g. ["example-mini.tailnet0000.ts.net"])',
+      );
+    }
+    allowedHosts = [...(v as string[])];
+  }
+
   const ownerList = (field: "ghConfirmOwners" | "confirmExportOwners"): string[] | undefined => {
     const v = o[field];
     if (v === undefined) return undefined;
@@ -946,6 +966,7 @@ export function parseConfig(text: string): SyncConfig {
       : {}),
     muninnUrl,
     ...(hiddenProviders ? { hiddenProviders } : {}),
+    ...(allowedHosts ? { allowedHosts } : {}),
   };
 }
 

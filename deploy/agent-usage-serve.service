@@ -13,11 +13,8 @@
 #
 #   make install-serve SERVE_HOST=127.0.0.1,<your-tailscale-ip>
 #
-# This unit had NO --host at all until the placeholder existed, and `serve`
-# defaults to 0.0.0.0 (DEFAULT_HOST in src/main.ts) — so it bound every
-# interface, including the home LAN, which is the exposure the macOS side
-# closed. Leaving it off is not a neutral omission; it is the blunt answer
-# taken silently.
+# Keep --host in this unit: without it `serve` binds 127.0.0.1 (DEFAULT_HOST in
+# src/main.ts) and a Tailscale address in SERVE_HOST would be ignored silently.
 #
 # Template. Before installing, replace the __PLACEHOLDERS__:
 #   __BUN__          absolute path to the bun binary  (run: which bun)

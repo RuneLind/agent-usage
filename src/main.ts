@@ -95,7 +95,7 @@ import {
 
 const DEFAULT_DB = "data/usage.db";
 const DEFAULT_PORT = 8787;
-const DEFAULT_HOST = "0.0.0.0";
+const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_INTERVAL = 5;
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
@@ -1385,6 +1385,7 @@ export async function serve(argv: string[], deps: VerbDeps = {}): Promise<void> 
     // Providers the header's switch does not offer on this host (see
     // `SyncConfig.hiddenProviders`). Ingest is not affected.
     hiddenProviders: cfg?.hiddenProviders,
+    allowedHosts: cfg?.allowedHosts,
     // Off unless the config asks for it: forwards "needs a human" and "probably
     // finished" to a user command (see `SyncConfig.notifyCommand`).
     notifyCommand: cfg?.notifyCommand,

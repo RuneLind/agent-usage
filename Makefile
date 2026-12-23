@@ -69,8 +69,7 @@ endef
 # LOCALHOST BY DEFAULT, and that default is the security boundary rather than a
 # preference: data/usage.db holds verbatim prompt text, tool inputs and tool
 # results, and the server has no authentication in front of it. `serve`'s own
-# default is still 0.0.0.0 — this is the installed, unattended, restarts-forever
-# copy, which is the one worth making you say it:
+# default is loopback too. Reaching this copy from another machine takes saying so:
 #
 #   make install-serve SERVE_HOST=127.0.0.1,<your-tailscale-ip>   # + Tailscale
 #
@@ -367,17 +366,8 @@ print-shellcheck-bin:
 
 .PHONY: run
 # `--host $(SERVE_HOST)` FOR THE SAME REASON THE INSTALLED JOBS TAKE IT. `serve`
-# with no `--host` binds DEFAULT_HOST, which is 0.0.0.0 — every interface, for a
-# server with no authentication over a database of verbatim prompt text, tool
-# inputs and tool results.
-#
-# This target could get away with it until this commit, by accident rather than
-# by design: it hardcoded `--config`, so a checkout without claude-usage.json
-# exited 1 at `requireConfig` and never reached a bind at all. Making the config
-# conditional (above) removed that accidental brake, and `assert-service-mgr`
-# below points the no-service-manager host — a container, WSL1, a minimal image
-# — straight here. So the one host this file newly supports would have been the
-# one publishing the corpus to its LAN.
+# with no `--host` binds DEFAULT_HOST, which is 127.0.0.1, so without the flag
+# this target would ignore a SERVE_HOST set in local.mk.
 run: ## Run the dashboard in the foreground (Ctrl-C to stop)
 	$(require-bun)
 	$(require-host)
