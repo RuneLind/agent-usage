@@ -186,8 +186,8 @@ endif
 # (per-user, rotated, survives reboots, and where `journalctl` already looks),
 # so there is no directory to name and `make logs` reads the journal there.
 #
-# NOT /tmp, which is where all
-# four plists pointed until this: macOS purges /tmp on boot and periodically
+# NOT /tmp, which is where every
+# plist pointed until this: macOS purges /tmp on boot and periodically
 # thereafter, so the log covering the crash was routinely gone before anyone
 # looked, and a stray log file of the same name under /tmp, owned by another
 # user, would make
@@ -419,26 +419,28 @@ preview: ## Throwaway dashboard on 127.0.0.1:8799 (Ctrl-C to stop)
 		exit 1; }
 	$(BUN) run $(REPO)/src/main.ts serve $(CONFIG_ARGS) $(DB_ARGS) --host 127.0.0.1 --port $(PREVIEW_PORT)
 
-# THIS TARGET INSTALLS ONE JOB — the dashboard's `serve`. It always did (LABEL
-# is com.rune.agent-usage-serve), but it was called `install`, which reads like
-# "install the deployment" and is not what any host wants:
+# THIS TARGET INSTALLS ONE JOB of the six in deploy/ — the dashboard's `serve`.
+# It always did (LABEL is com.rune.agent-usage-serve), but it was called
+# `install`, which reads like "install the deployment" and is not what any host
+# wants:
 #
-#   * serve   — dashboard host only. This target. Templated (__BUN__, __REPO__,
-#               __LOGDIR__).
-#   * sync    — the PULL, dashboard host, retired in this deployment. Same three
-#               placeholders, but no target: it is not installed here.
-#   * push    — the SOURCE machine (the Mac Pro), which needs NO checkout and no
-#               bun (just /usr/bin/rsync), so nothing here can install it and a
-#               placeholder would have nothing to render it. Hardcoded paths,
-#               installed by hand.
-#   * reap    — non-dashboard hosts only (see deploy/install-capture-scripts.sh).
-#               Hardcoded paths, installed by hand. It DOES need a checkout on
-#               that host — it runs scripts/reap-sessions.sh out of one — which
-#               is why its path is hardcoded rather than templated: nothing on
-#               THIS machine knows where the clone on THAT one lives.
+#   * serve          — dashboard host only. This target. Takes __BUN__, __REPO__,
+#                      __LOGDIR__, __HOST__ and the __CONFIG_*__ pair.
+#   * confirm-export — the laptop only. `make install-confirm-export`, below.
+#   * sync           — the PULL, dashboard host, retired in this deployment.
+#                      Takes __BUN__, __REPO__ and __LOGDIR__, by hand: no target.
+#   * push, push-opencode — the SOURCE machine (the Mac Pro), which needs NO
+#                      checkout and no bun, so nothing here can install them.
+#   * reap           — non-dashboard hosts only (see
+#                      deploy/install-capture-scripts.sh). It DOES need a checkout
+#                      on that host: it runs scripts/reap-sessions.sh out of one.
 #
-# A sed loop over deploy/*.plist would therefore be a no-op for half of them.
-# deploy/README.md is the per-host instruction sheet for the other three.
+# The last three are loaded by hand. Their paths are literal; the dashboard's
+# address is a placeholder that `make render-hand-plists` (below) fills in.
+#
+# A sed loop filling in __BUN__ and __REPO__ over deploy/*.plist would therefore
+# be a no-op for those three. deploy/README.md is the per-host instruction sheet.
+
 # A host with neither service manager is a REAL configuration (containers, WSL1,
 # minimal images), and the failure it would otherwise hit is
 # `launchctl: command not found` — which reads like a broken Makefile rather

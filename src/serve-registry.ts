@@ -11,9 +11,11 @@
 // SIGTERM during the boot tick, before serve installs its signal handlers), so a
 // reader never trusts one on its own: the pid must be alive and have started no
 // later than the file was written (or, when either time is unknown, be running
-// `main.ts serve`).
+// `main.ts serve`). The next serve on the same DB removes the dead ones
+// (`sweepDeadPidfiles`), on a narrower rule than the reader's.
 
 import { mkdirSync, readdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 
 /** One registered serve, as its pidfile states it. */
@@ -84,7 +86,7 @@ export function registerServe(
   try {
     mkdirSync(dirname(resolve(db)), { recursive: true });
     file = servePidfilePath(db, pid);
-    writeFileSync(file, JSON.stringify({ pid, port, startedAtMs: now, db: canonicalDbPath(db) }) + "\n");
+    writeFileSync(file, JSON.stringify({ pid, port, startedAtMs: now, db: canonicalDbPath(db), host: hostname() }) + "\n");
     owned.add(file);
     installExitHook();
   } catch (e) {
@@ -102,7 +104,53 @@ export function registerServe(
       refused: `a rebuild (pid ${holder.pid}) holds ${holder.file}; serve starts once it exits (make rebuild-pipeline starts it)`,
     };
   }
+  sweepDeadPidfiles(db);
   return { file };
+}
+
+/** `kill -0` says no such process: weaker answers (EPERM, a reused pid, an unreadable `ps`) are not "gone". */
+function pidGone(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === "ESRCH";
+  }
+}
+
+/**
+ * Remove the pidfiles a killed serve left beside `db`. The reader calls more
+ * files stale than this deletes: a wrong delete would hide a live serve from
+ * `--rebuild`, a kept file costs nothing. So a file goes only when it is a
+ * plain file whose name AND body name one pid and this DB, no other host wrote
+ * it (its pid means nothing here; files from before `host` was written carry
+ * none), and the pid is gone.
+ *
+ * The pid is asked last, right before the unlink: a new serve reusing it would
+ * have to start and write its file between those two calls.
+ */
+export function sweepDeadPidfiles(db: string, gone: (pid: number) => boolean = pidGone): string[] {
+  const c = canonicalDbPath(db);
+  const removed: string[] = [];
+  try {
+    for (const entry of readdirSync(dirname(c), { withFileTypes: true })) {
+      const pid = Number(PIDFILE_RE.exec(entry.name)?.[2] ?? NaN);
+      const file = servePidfilePath(c, pid);
+      if (!entry.isFile() || entry.name !== basename(file) || owned.has(file)) continue;
+      try {
+        const body = JSON.parse(readFileSync(file, "utf8")) as { pid?: unknown; db?: unknown; host?: unknown };
+        if (body.pid !== pid || typeof body.db !== "string" || canonicalDbPath(body.db) !== c) continue;
+        if ((body.host ?? hostname()) !== hostname() || !gone(pid)) continue;
+        unlinkSync(file);
+        removed.push(file);
+      } catch {
+        // Mid-write, hand-edited or already removed: left for the reader to judge.
+      }
+    }
+  } catch {
+    // An unlistable directory: nothing to sweep, and serve still starts.
+  }
+  return removed;
 }
 
 function installExitHook(): void {

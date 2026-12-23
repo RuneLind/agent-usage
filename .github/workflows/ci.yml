@@ -43,8 +43,8 @@ jobs:
     # 15-minute bound leaves several times that as headroom.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           # PINNED, for the same reason `make typecheck` calls the local tsc
           # rather than `bunx tsc`: `latest` re-decides the toolchain on every
@@ -85,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The image's own shellcheck changes version with the image, and the fallback
       # in `make lint-shell` fetches the pin through bunx — ANONYMOUSLY from GitHub
       # releases, on a runner's shared egress IP that is routinely rate-limited

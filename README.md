@@ -70,7 +70,7 @@ worth being precise about what is covered:
 | The dashboard as a managed service (`make install-serve`, `restart`, `start`, `stop`, `status`, `logs`, `uninstall`) | launchd | systemd `--user` |
 | `make lint`'s `plutil` half | yes | skipped, with a note (`LINT_STRICT=1` refuses) |
 | The `sync` CLI verb itself | yes | yes (portable — it shells out to `rsync`) |
-| The **sync / push / reap jobs** (the three non-serve plists, installed by hand) | yes | **no** — macOS-only by choice, no unit counterpart |
+| The **sync / push / push-opencode / reap / confirm-export jobs** (the five non-serve plists: `make install-confirm-export` installs confirm-export, the rest go in by hand) | yes | **no** — macOS-only by choice, no unit counterpart |
 | CI | every push | shellcheck only |
 
 Two caveats that matter more than the table. **CI runs the test suite on macOS
@@ -83,9 +83,8 @@ flag — but nothing about the file `sed` actually writes, and nothing about how
 systemd then parses it. The arm was exercised end to end once, by hand, on
 Debian with a real `systemd --user` manager; that is a point-in-time check, not
 a standing guarantee. And the multi-machine *jobs* remain
-macOS-only deliberately: they are hand-installed plists for this deployment's
-two Macs, and inventing Linux spellings for jobs nobody runs there would be
-guessing. The `sync` verb they wrap is portable; only its scheduling is not.
+macOS-only deliberately: they are plists for this deployment's two Macs, and
+inventing Linux spellings for jobs nobody runs there would be guessing. The `sync` verb they wrap is portable; only its scheduling is not.
 
 A host with **neither** launchd nor systemd — a container, WSL1, a minimal
 image — installs nothing and is still fine: run `make run`, or start the
@@ -210,8 +209,8 @@ The detail lives under [`docs/`](./docs); this README is the map.
   (`r20-p4-fix1b1`, `markers-v35`, `review5-p6`), so grep for a symbol
   rather than guessing a file name. `fixtures/` holds real transcript samples.
 - `scripts/` — `*.sh` capture hooks (status line / hook events) + `*.ts` one-shot tools.
-- `deploy/` — four LaunchAgent plists + one systemd user unit, rendered from
-  `__BUN__`/`__REPO__` templates. The serve plist and the unit describe one
+- `deploy/` — six LaunchAgent plists + one systemd user unit, templates with
+  `__BUN__`-style placeholders. The serve plist and the unit describe one
   service and must stay in step; `test/deploy-units.test.ts` enforces that.
   Per-host instructions: [`deploy/README.md`](./deploy/README.md).
 - `data/` — **gitignored, live**: `usage.db` is the production database.
