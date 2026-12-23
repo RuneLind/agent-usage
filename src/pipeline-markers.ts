@@ -5664,7 +5664,8 @@ export function repoHintsFromEntry(obj: any, ctx: ParseContext, state: PipelineS
 
 /** The squash subject a lexed command composes onto the clipboard, or null. */
 function composedSubjectOf(reading: ShellReading): { line: string; pr: number } | null {
-  if (!COPY_AT_COMMAND_RE.test(reading.view)) return null;
+  // The word first: the regex is slow on the many commands that lack it.
+  if (!/pbcopy|clip\.sh/i.test(reading.view) || !COPY_AT_COMMAND_RE.test(reading.view)) return null;
   const printed = printedComposeText(reading);
   return (
     squashSubjectIn(reading.bodies) ??
@@ -6887,9 +6888,14 @@ export function pipelineEventsFromEntry(
  * The prefixes are the hook's: assignments, `command`, `nohup`, `!`, `time`,
  * and `env`/`timeout`/`xargs` with their options. `clip.sh` in any case (#266:
  * APFS runs `clip.SH`); `pbcopy` in lower case only, as `PbCopy` pastes.
+ *
+ * A word after an option that starts no option itself is read as its value; an
+ * option goes without one only before another option or right before the copy
+ * command. Reading the word both ways doubled the work per `env -a` pair and
+ * stopped at the engine's step limit, which answers "no match" (#19).
  */
 const COPY_AT_COMMAND_RE =
-  /(?:^|[\n;&|(`{]|\b(?:then|do|else|if|elif|while|until)[ \t])[ \t]*(?:(?:[A-Za-z_]\w*=\S*|command|nohup|!|time(?:[ \t]+-p)?|(?:env|timeout|xargs)(?:[ \t]+-\S+(?:[ \t]+\S+)??)*?(?:[ \t]+\d\S*)?)[ \t]+)*(?:\S*\/)?(?:pbcopy|[Cc][Ll][Ii][Pp]\.[Ss][Hh])(?![\w.-])/;
+  /(?:^|[\n;&|(`{]|\b(?:then|do|else|if|elif|while|until)[ \t])[ \t]*(?:(?:[A-Za-z_]\w*=\S*|command|nohup|!|time(?:[ \t]+-p)?|(?:env|timeout|xargs)(?:(?:[ \t]+-\S+)+[ \t]+(?:[^\s-]\S*|-))*(?:[ \t]+\d\S*|(?:[ \t]+-\S+)+(?=[ \t]+(?:\S*\/)?(?:pbcopy|[Cc][Ll][Ii][Pp]\.[Ss][Hh])(?![\w.-])))?)[ \t]+)*(?:\S*\/)?(?:pbcopy|[Cc][Ll][Ii][Pp]\.[Ss][Hh])(?![\w.-])/;
 
 /**
  * The squash subject a command composes, or null.

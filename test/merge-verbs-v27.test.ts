@@ -87,6 +87,19 @@ describe("the shared case table (test/fixtures/merge-verb-cases.json)", () => {
     });
   }
 
+  // #19: the copy-command test read each option's word two ways, ran into the
+  // regex engine's step limit and answered "no copy" for the whole command.
+  test.each(["env -a ", "xargs -n 1 ", "timeout -k 1 "])("a compose after 30 `%s` pairs is still read", (pair) => {
+    const evs = run([bash("tu_c", `${pair.repeat(30)}gh pr view 5; pbcopy <<'EOF'\nFix the thing (#5)\nEOF`, 0)]);
+    expect(evs.filter((e) => e.kind === "squash-composed").map((e) => e.prNumber)).toEqual([5]);
+  });
+
+  // Unguarded, the copy-command regex runs into that step limit here, for seconds.
+  test("a long command with no copy word never reaches the copy-command regex", () => {
+    const started = performance.now();
+    expect(run([bash("tu_n", `${"env -a ;".repeat(4000)}\ntrue`, 0)]).filter((e) => e.kind === "squash-composed")).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe("queued merges mint merge-queued, not merge-ok", () => {
