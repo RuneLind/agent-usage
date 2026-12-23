@@ -16,6 +16,7 @@ import {
   rebuildLockPath,
   registerServe,
   releaseRebuildLock,
+  servePidfilePath,
   unregisterAll,
 } from "../src/serve-registry";
 
@@ -127,14 +128,30 @@ describe("3: the real --rebuild entry takes the lock, and the exit hook gives it
     // timeout) with its lock taken: the window this test observes from outside.
     const blocker = new Database(db);
     blocker.exec("BEGIN EXCLUSIVE");
+    // A dead pid's pidfile: the rebuild prints that it ignored it once its own
+    // look for live serves has passed. Registering before that is refused (#19).
+    const stale = servePidfilePath(db, 999_999);
+    writeFileSync(stale, JSON.stringify({ pid: 999_999, port: 1, startedAtMs: 1 }) + "\n");
     const child = Bun.spawn({
       cmd: [process.execPath, "run", SCRIPT, "--config", cfg, "--force", "--rebuild", "--port", String(closedPort())],
       stdout: "pipe",
       stderr: "pipe",
     });
     const lock = rebuildLockPath(db);
+    const out = child.stdout.getReader();
+    const decoder = new TextDecoder();
+    let stdout = "";
+    /** Read the child's stdout until it holds `text`, or to its end. */
+    const readUntil = async (text?: string) => {
+      while (text === undefined || !stdout.includes(text)) {
+        const { done, value } = await out.read();
+        if (done) return;
+        stdout += decoder.decode(value, { stream: true });
+      }
+    };
     try {
-      for (let i = 0; i < 200 && !existsSync(lock); i++) await Bun.sleep(50);
+      await readUntil(stale);
+      expect(stdout).toContain(`ignored a stale serve pidfile ${stale}`);
       expect(existsSync(lock)).toBe(true);
       expect(JSON.parse(readFileSync(lock, "utf8")).pid).toBe(child.pid);
       // A serve starting now is refused by the real process probe.
@@ -143,9 +160,10 @@ describe("3: the real --rebuild entry takes the lock, and the exit hook gives it
       blocker.exec("ROLLBACK");
       blocker.close();
     }
+    await readUntil();
     const code = await child.exited;
     expect([code, await new Response(child.stderr).text()]).toEqual([0, expect.anything()]);
-    expect(await new Response(child.stdout).text()).toMatch(/--rebuild: deleted 0 pipeline events/);
+    expect(stdout).toMatch(/--rebuild: deleted 0 pipeline events/);
     expect(existsSync(lock)).toBe(false);
   }, 30_000);
 

@@ -6887,9 +6887,13 @@ export function pipelineEventsFromEntry(
  * The prefixes are the hook's: assignments, `command`, `nohup`, `!`, `time`,
  * and `env`/`timeout`/`xargs` with their options. `clip.sh` in any case (#266:
  * APFS runs `clip.SH`); `pbcopy` in lower case only, as `PbCopy` pastes.
+ *
+ * A word after an option is always read as its value, unless it is the copy
+ * command itself. Reading it both ways doubled the work per `env -a` pair and
+ * stopped at the engine's step limit, which answers "no match" (#19).
  */
 const COPY_AT_COMMAND_RE =
-  /(?:^|[\n;&|(`{]|\b(?:then|do|else|if|elif|while|until)[ \t])[ \t]*(?:(?:[A-Za-z_]\w*=\S*|command|nohup|!|time(?:[ \t]+-p)?|(?:env|timeout|xargs)(?:[ \t]+-\S+(?:[ \t]+\S+)??)*?(?:[ \t]+\d\S*)?)[ \t]+)*(?:\S*\/)?(?:pbcopy|[Cc][Ll][Ii][Pp]\.[Ss][Hh])(?![\w.-])/;
+  /(?:^|[\n;&|(`{]|\b(?:then|do|else|if|elif|while|until)[ \t])[ \t]*(?:(?:[A-Za-z_]\w*=\S*|command|nohup|!|time(?:[ \t]+-p)?|(?:env|timeout|xargs)(?:(?:[ \t]+-\S+)+[ \t]+(?:[^\s-]\S*|-))*(?:[ \t]+\d\S*|(?:[ \t]+-\S+)+(?=[ \t]+(?:\S*\/)?(?:pbcopy|[Cc][Ll][Ii][Pp]\.[Ss][Hh])(?![\w.-])))?)[ \t]+)*(?:\S*\/)?(?:pbcopy|[Cc][Ll][Ii][Pp]\.[Ss][Hh])(?![\w.-])/;
 
 /**
  * The squash subject a command composes, or null.
