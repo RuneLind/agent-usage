@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteStore } from "../src/store";
 import { startServer, type RunningServer } from "../src/server";
-import { setFoldClockForTest } from "../src/routes";
+import { FOLD_CACHE_MAX, setFoldClockForTest } from "../src/routes";
 import type { UsageRow } from "../src/parse";
 
 /**
@@ -334,4 +334,25 @@ describe("the all-time fold cache", () => {
     expect(allTimeBuilds).toBe(1);
   });
 
+  test("the cache holds FOLD_CACHE_MAX keys, and one more evicts the oldest", async () => {
+    setFoldClockForTest(() => 0); // nothing expires: only the cap can evict
+    const { get, countCalls } = await fixture();
+    const watched = () => countCalls("sessions", async () => void (await get("/api/sessions")));
+    expect(await watched()).toBe(1);
+    for (let n = 1; n < FOLD_CACHE_MAX; n++) await get(`/api/models?project=/a/${n}`);
+    expect(await watched()).toBe(0); // the cache is exactly full
+    for (let n = 0; n < FOLD_CACHE_MAX; n++) await get(`/api/models?project=/b/${n}`);
+    expect(await watched()).toBe(1);
+  });
+
+  test("a hit makes a key the youngest, so eviction takes the least recently used", async () => {
+    setFoldClockForTest(() => 0);
+    const { get, countCalls } = await fixture();
+    const watched = () => countCalls("sessions", async () => void (await get("/api/sessions")));
+    expect(await watched()).toBe(1);
+    for (let n = 1; n < FOLD_CACHE_MAX; n++) await get(`/api/models?project=/a/${n}`);
+    expect(await watched()).toBe(0); // the hit: first built, now last read
+    await get("/api/models?project=/b/0"); // evicts one key
+    expect(await watched()).toBe(0);
+  });
 });

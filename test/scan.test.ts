@@ -1,5 +1,5 @@
 import { expect, test, describe, beforeEach, afterEach } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, utimesSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { UsageScanner } from "../src/scan";
@@ -381,6 +381,40 @@ describe("incremental offset tracking", () => {
     // m1..m3 rows remain (already collected), m4 is newly added.
     expect(s.rows.has("m4 req_m4")).toBe(true);
     expect(s.rowCount).toBe(4);
+  });
+
+  test("a half-written last line is read again once it is complete", () => {
+    const file = join(dir, "a.jsonl");
+    const half = line("m2", 20).slice(0, 60);
+    writeFileSync(file, line("m1", 10) + half);
+    const s = new UsageScanner(opts);
+    s.scan([dir]);
+    expect([...s.rows.keys()]).toEqual(["m1 req_m1"]);
+
+    writeFileSync(file, line("m1", 10) + line("m2", 20));
+    s.scan([dir]);
+    expect([...s.rows.keys()]).toEqual(["m1 req_m1", "m2 req_m2"]);
+  });
+
+  // The replacement holds other messages than the first file, so what a re-scan
+  // collects shows where it started reading.
+  test.each([
+    ["a same-size file with an older time is read from the start", ["m3", "m4"], -100, ["m3", "m4"]],
+    ["a larger file with an older time is read from the start", ["m3", "m4", "m5"], -100, ["m3", "m4", "m5"]],
+    ["a larger file with a newer time is read from the old end", ["m3", "m4", "m5"], 100, ["m5"]],
+  ])("%s", (_name, ids, mtimeShiftSec, collected) => {
+    const file = join(dir, "a.jsonl");
+    const write = (messages: string[], sec: number) => {
+      writeFileSync(file, messages.map((id) => line(id, 10)).join(""));
+      utimesSync(file, sec, sec);
+    };
+    const now = Math.floor(Date.now() / 1000);
+    write(["m1", "m2"], now);
+    const s = new UsageScanner(opts);
+    s.scan([dir]);
+    write(ids, now + mtimeShiftSec);
+    s.scan([dir]);
+    expect([...s.rows.keys()]).toEqual(["m1", "m2", ...collected].map((id) => `${id} req_${id}`));
   });
 });
 
