@@ -609,22 +609,25 @@ host keeps that host.
 > `127.0.0.1` on both. Logs go to journald there (`make logs` reads it), and a
 > user unit needs `sudo loginctl enable-linger $USER` to survive logout and
 > start at boot — `make install-serve` reports whether that is on rather than
-> doing it. The **other** jobs below (sync/push/reap) remain macOS-only: they
-> are this deployment's two Macs.
+> doing it. The **other** jobs below (sync, push, push-opencode, reap and
+> confirm-export) remain macOS-only: they are this deployment's two Macs.
 >
 > A host with **neither** service manager (a container, WSL1, a minimal image)
 > installs nothing — use [`scripts/ensure-serve.sh`](../scripts/ensure-serve.sh)
 > and its `SessionStart` hook instead.
 
 Six LaunchAgent plists live in `deploy/`. Three (**serve**, **sync** and
-**confirm-export**) are rendered from the checkout they run out of — fill in
-`__BUN__` (from `which bun`), `__REPO__` (this checkout's absolute path) and
-`__LOGDIR__` (`~/Library/Logs/agent-usage`), plus — on the **serve** plist,
-which is the only one that listens — `__HOST__` (the bind address) and the
-`__CONFIG_FLAG__` / `__CONFIG_PATH__` pair, which becomes `--config` and the
-config path on a multi-machine host and is **deleted outright** on one with no
-`claude-usage.json` (`serve` exits 1 on a `--config` that is not there, so
-leaving those two in place installs a job that only crash-loops). The other three
+**confirm-export**) are templates for the checkout they run out of: `make
+install-serve` and `make install-confirm-export` render and load theirs, and
+**sync** has no target, so you fill it in by hand. All three take `__BUN__` (from
+`which bun`), `__REPO__` (this checkout's absolute path) and `__LOGDIR__`
+(`~/Library/Logs/agent-usage`). The **serve** plist, the only one that listens,
+adds `__HOST__` (the bind address) and the `__CONFIG_FLAG__` / `__CONFIG_PATH__`
+pair, which becomes `--config` and the config path on a multi-machine host and is
+**deleted outright** on one with no `claude-usage.json` (`serve` exits 1 on a
+`--config` that is not there, so leaving those two in place installs a job that
+only crash-loops). The **confirm-export** plist adds `__CONFIG_PATH__`, which it
+always needs, and `__HOME__` (your home directory). The other three
 (**push**, **push-opencode** and **reap**) hardcode their paths and take only the
 dashboard's address, from `make render-hand-plists`, because they are installed by
 hand on another machine. (Only the two **push** jobs need no checkout on that

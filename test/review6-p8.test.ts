@@ -1,7 +1,6 @@
 // Review 6 P8: three readings that scanned one text over and over (a split
 // check's negation, a class check's opening, a shell word), and the pidfiles a
-// killed serve left behind. The slow inputs are sized so the old code needs
-// minutes and the new one milliseconds: the test timeout is the assertion.
+// killed serve left behind.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
@@ -17,14 +16,35 @@ import {
   unregisterAll,
 } from "../src/serve-registry";
 
+/**
+ * Each slow input took the old code 2-3.5 s (measured 2026-12-24) and takes
+ * the new one under 0.1 s. The time is asserted, not left to the test timeout:
+ * bun cannot interrupt a synchronous scan, so a slow one has to finish to fail.
+ */
+const SLOW_MS = 1_000;
+const TIMEOUT = 120_000;
+function slowOnes(scans: Record<string, () => void>): string[] {
+  return Object.entries(scans).flatMap(([name, scan]) => {
+    const t0 = performance.now();
+    scan();
+    const ms = Math.round(performance.now() - t0);
+    return ms < SLOW_MS ? [] : [`${name}: ${ms} ms`];
+  });
+}
+
 describe("the split check's negation", () => {
   test("a run of underscores is read once, alone, between words and inside one", () => {
-    const run = "_".repeat(50_000);
-    for (const s of [`not${run}/`, `not a${run}b${run}/`, `not ${"a_".repeat(50_000)}/`]) {
-      expect(SPLIT_NEG_BEFORE_RE.test(s)).toBe(false);
-    }
+    const run = "_".repeat(280);
+    const refuses = (s: string) => () => expect(SPLIT_NEG_BEFORE_RE.test(s)).toBe(false);
+    expect(
+      slowOnes({
+        alone: refuses(`not${"_".repeat(195)}/`),
+        between: refuses(`not a${run}b${run}/`),
+        inside: refuses(`not ${"a_".repeat(35_000)}/`),
+      }),
+    ).toEqual([]);
     expect(SPLIT_NEG_BEFORE_RE.test(`not${run}`)).toBe(true);
-  }, 10_000);
+  }, TIMEOUT);
 
   test("at most two words sit between the negator and the phrase, underscores or not", () => {
     for (const s of ["no ", "not a ", "not a new ", "not _a_ b_", "no __ a __ b ", "didn't_do_a ", "not a_b c_d "]) {
@@ -38,9 +58,10 @@ describe("the split check's negation", () => {
 
 describe("the class check's opening", () => {
   test("a long run of blanks is read once", () => {
-    expect(CLASS_CHECK_ROUND_RE.test(" ".repeat(50_000) + "x")).toBe(false);
-    expect(CLASS_CHECK_ROUND_RE.test(" ".repeat(50_000) + ":" + " ".repeat(50_000) + "x")).toBe(false);
-  }, 10_000);
+    const run = " ".repeat(3_000);
+    const refuses = (s: string) => () => expect(CLASS_CHECK_ROUND_RE.test(s)).toBe(false);
+    expect(slowOnes({ "one run": refuses(`${run}x`), "two runs": refuses(`${run}:${run}x`) })).toEqual([]);
+  }, TIMEOUT);
 
   test("every opening the grammar allows still reads", () => {
     for (const open of ["", " ", ":", ": ", " : ", "** ", "**:** ", " ** ", " — ", ":  ", " (", "***,*** ", " *"]) {
@@ -53,13 +74,19 @@ describe("the class check's opening", () => {
 });
 
 describe("shell words", () => {
-  test("60 KB of unquoted JSON is scanned once, not from every brace", () => {
+  test("45 KB of unquoted JSON is scanned once, not from every brace", () => {
     let json = "";
-    for (let i = 0; json.length < 60_000; i++) json += `{"k${i}":{"a":[1,2],"b":"x y"},"c":`;
-    expect(mergeVerbsOf(`curl -d ${json}\ngh pr merge 5`)).toMatchObject([{ kind: "pr-merge", pr: 5 }]);
-    expect(mergeVerbsOf(`echo ${"x{".repeat(60_000)}\ngh pr merge 5`)).toHaveLength(1);
-    expect(literalWord("{" + ",".repeat(60_000))).toBe("{" + ",".repeat(60_000));
-  }, 10_000);
+    for (let i = 0; json.length < 45_000; i++) json += `{"k${i}":{"a":[1,2],"b":"x y"},"c":`;
+    const commas = "{" + ",".repeat(60_000);
+    expect(
+      slowOnes({
+        json: () =>
+          expect(mergeVerbsOf(`curl -d ${json}\ngh pr merge 5`)).toMatchObject([{ kind: "pr-merge", pr: 5 }]),
+        braces: () => expect(mergeVerbsOf(`echo ${"x{".repeat(6_000)}\ngh pr merge 5`)).toHaveLength(1),
+        commas: () => expect(literalWord(commas)).toBe(commas),
+      }),
+    ).toEqual([]);
+  }, TIMEOUT);
 
   test("a brace group is an expansion only with a comma or `..` and no space in it", () => {
     for (const w of ["{a,b}", "x{a..b}", "{a{b,c}", "{,}"]) expect([w, literalWord(w)]).toEqual([w, null]);
@@ -67,13 +94,20 @@ describe("shell words", () => {
   });
 
   test("nested and unclosed groups are scanned once each, asked from every offset", () => {
-    for (const code of ["$(".repeat(50_000), '{"$(a)'.repeat(15_000), "{'".repeat(50_000)]) {
+    const everyEnd = (code: string) => () => {
       const words = new ShellWords(code);
       let past = 0;
       for (let i = 0; i < code.length; i++) past += words.end(i) >= i ? 0 : 1;
       expect(past).toBe(0);
-    }
-  }, 10_000);
+    };
+    expect(
+      slowOnes({
+        parens: everyEnd("$(".repeat(45_000)),
+        quoted: everyEnd('{"$(a)'.repeat(8_000)),
+        unclosed: everyEnd("{'".repeat(14_000)),
+      }),
+    ).toEqual([]);
+  }, TIMEOUT);
 
   test("a word's end is the same from every offset, in any order of asking", () => {
     // Each `end` is the offset just past the word that starts at the key.
@@ -188,6 +222,24 @@ describe("the pidfiles of killed serves", () => {
     writeFileSync(db, "");
     const file = plant(9_001, { db: join(link, "usage.db") });
     expect(sweepDeadPidfiles(join(link, "usage.db"), () => true)).toEqual([file]);
+  });
+
+  // As root the signal is allowed, so pid 1 would not show the EPERM answer.
+  test.skipIf(process.getuid?.() === 0)("a live pid this user may not signal keeps its file", () => {
+    let code: string | undefined;
+    try {
+      process.kill(1, 0);
+    } catch (e) {
+      code = (e as NodeJS.ErrnoException).code;
+    }
+    expect(code).toBe("EPERM");
+    const init = plant(1);
+    expect(sweepDeadPidfiles(db)).toEqual([]);
+    expect(existsSync(init)).toBe(true);
+  });
+
+  test("a directory that cannot be listed sweeps nothing and does not throw", () => {
+    expect(sweepDeadPidfiles(join(dir, "missing", "usage.db"), () => true)).toEqual([]);
   });
 
   test("a serve refused by a running rebuild sweeps nothing", () => {

@@ -121,8 +121,8 @@ worth quoting. The same suite on the mini read **91.4-95.7 s** over three green
 `make test` runs on 2026-09-06 — 95.7, 91.8, 91.4 — for **3,806 passing tests
 and one skip across 78 files on 2026-09-06** (`make test`, re-counted the same
 day after the two repo-wide bundle guards, `test/walk.test.ts` and
-`test/webclient-fresh.test.ts` landed; it read 84.9-86.6 s for 3,741 tests
-across 74 files earlier that day); that spread is
+`test/webclient-fresh.test.ts` (deleted since), landed; it read 84.9-86.6 s for
+3,741 tests across 74 files earlier that day); that spread is
 what else the machine was doing, not the suite, which is the other reason to
 quote a range. Every number here counts a live population and moves with it — the
 test count with every PR that adds one, the run counts with every day — so the

@@ -69,7 +69,7 @@ worth being precise about what is covered:
 | The dashboard as a managed service (`make install-serve`, `restart`, `start`, `stop`, `status`, `logs`, `uninstall`) | launchd | systemd `--user` |
 | `make lint`'s `plutil` half | yes | skipped, with a note (`LINT_STRICT=1` refuses) |
 | The `sync` CLI verb itself | yes | yes (portable — it shells out to `rsync`) |
-| The **sync / push / reap / confirm-export jobs** (the five non-serve plists, installed by hand) | yes | **no** — macOS-only by choice, no unit counterpart |
+| The **sync / push / push-opencode / reap / confirm-export jobs** (the five non-serve plists: `make install-confirm-export` installs confirm-export, the rest go in by hand) | yes | **no** — macOS-only by choice, no unit counterpart |
 | CI | every push | **none** |
 
 Two caveats that matter more than the table. **CI is macOS-only and there is no
@@ -82,9 +82,8 @@ flag — but nothing about the file `sed` actually writes, and nothing about how
 systemd then parses it. The arm was exercised end to end once, by hand, on
 Debian with a real `systemd --user` manager; that is a point-in-time check, not
 a standing guarantee. And the multi-machine *jobs* remain
-macOS-only deliberately: they are hand-installed plists for this deployment's
-two Macs, and inventing Linux spellings for jobs nobody runs there would be
-guessing. The `sync` verb they wrap is portable; only its scheduling is not.
+macOS-only deliberately: they are plists for this deployment's two Macs, and
+inventing Linux spellings for jobs nobody runs there would be guessing. The `sync` verb they wrap is portable; only its scheduling is not.
 
 A host with **neither** launchd nor systemd — a container, WSL1, a minimal
 image — installs nothing and is still fine: run `make run`, or start the

@@ -1723,8 +1723,10 @@ const SPLIT_CHECK_PHRASE = String.raw`split\s+check`;
 const SPLIT_PHRASE_RE = /split\s+check/i;
 /**
  * `_` separates words and sits inside them, so a word opens on another
- * character and runs to its own end: one reading per text. `not` + 200 `_`
- * took seconds when a word could be any slice of the run (3.3 s on a quiet core).
+ * character and runs to its own end. `not` + 200 `_` took seconds when a word
+ * could be any slice of the run (3.3 s on a quiet core). Still quadratic on
+ * `not ` + `no_-` repeated + `/`, where every `-` both opens a negator and sits
+ * inside a word: 0.7 s at 60 KB.
  */
 export const SPLIT_NEG_BEFORE_RE =
   /(?:^|[^A-Za-z0-9_'])(?:no|not|never|without|nor|skip(?:s|ped|ping)?|ingen|ikke|uten|[A-Za-z]+n't)(?:[ \t*_]+[A-Za-z0-9'-][A-Za-z0-9_'-]*(?![A-Za-z0-9_'-])){0,2}[ \t*_]*$/i;

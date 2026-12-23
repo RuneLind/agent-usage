@@ -1610,7 +1610,7 @@ Six properties keep it from ever contradicting the number it refines:
   recorder downtime and self-heals on the next tick.
 * **Refused when the raw figure overshoots by more than 3 pp**
   (`FINE_PCT_MAX_DISAGREEMENT`) — the second failure, which distance cannot see:
-  `anchor.spentUSD` is frozen at record time while `spendNow` is measured live,
+  `anchor.spentUSD` is frozen at record time while `spentNow` is measured live,
   so a re-pricing or back-fill moves one half of the pair and not the other (a
   5 % `pricing.ts` uplift is ~$150 across a full week's anchor, ~4 pp of gauge).
   Note this one is **not** slack everywhere: `$/pp` is a cumulative average and
