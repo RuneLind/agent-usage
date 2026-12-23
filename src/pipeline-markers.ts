@@ -1721,8 +1721,13 @@ const SPLIT_CHECK_PHRASE = String.raw`split\s+check`;
  * `test/fixtures/split-check-cases.json`.
  */
 const SPLIT_PHRASE_RE = /split\s+check/i;
-const SPLIT_NEG_BEFORE_RE =
-  /(?:^|[^A-Za-z0-9_'])(?:no|not|never|without|nor|skip(?:s|ped|ping)?|ingen|ikke|uten|[A-Za-z]+n't)(?:[ \t*_]+[A-Za-z0-9_'-]+){0,2}[ \t*_]*$/i;
+/**
+ * `_` separates words and sits inside them, so a word opens on another
+ * character and runs to its own end: one reading per text. `not` + 200 `_`
+ * took seconds when a word could be any slice of the run (3.3 s on a quiet core).
+ */
+export const SPLIT_NEG_BEFORE_RE =
+  /(?:^|[^A-Za-z0-9_'])(?:no|not|never|without|nor|skip(?:s|ped|ping)?|ingen|ikke|uten|[A-Za-z]+n't)(?:[ \t*_]+[A-Za-z0-9'-][A-Za-z0-9_'-]*(?![A-Za-z0-9_'-])){0,2}[ \t*_]*$/i;
 const SPLIT_NEG_WORD =
   String.raw`n\/?a|none|skip(?:s|ped|ping)?|not[ \t]+(?:satisfied|closed|met|needed|applicable|required|done` +
   String.raw`|run|performed|stated|due|necessary)|pending|tbd|deferred|to[ \t]+follow` +
@@ -2431,75 +2436,171 @@ function skipBlanks(s: string, p: number): number {
   return p;
 }
 
-/** The end of the shell word at `s[i]`: quotes, `$(…)`, `${…}` and backticks balanced. */
-function scanWordEnd(s: string, i: number): number {
-  const n = s.length;
-  const dquote = (j: number): number => {
-    while (j < n && s[j] !== '"') {
+/** A fixed word's first and last `WORD_EDGE` characters, the whole of a shorter one. */
+interface WordEdges {
+  head: string;
+  tail: string;
+}
+/** One more than the longest word `commandStarts` and the verb readers ask for (`command`, `timeout`). */
+const WORD_EDGE = 8;
+
+/**
+ * The shell words of ONE text, read from any offset. A command start sits after
+ * every `{`, `(` and backtick, so where a word or a `$(…)` ends is remembered
+ * per offset walked: read afresh, 60 KB of unquoted JSON was scanned to its
+ * end from every `{` (7 s). In `wordEnd`, `0` is "not scanned yet".
+ */
+export class ShellWords {
+  private readonly wordEnd: Int32Array;
+  private readonly parenEnd = new Map<number, number>();
+  private readonly edgesAt = new Map<number, WordEdges | null>();
+
+  constructor(readonly code: string) {
+    this.wordEnd = new Int32Array(code.length + 1);
+  }
+
+  /** Just past the next `c` at or after `i`, or the end of the text. */
+  private past(c: string, i: number): number {
+    const at = this.code.indexOf(c, i);
+    return at < 0 ? this.code.length : at + 1;
+  }
+
+  /** From inside `"…"` at `j` to just past its closing quote. */
+  private dquote(j: number): number {
+    const s = this.code;
+    while (j < s.length && s[j] !== '"') {
       if (s[j] === "\\") j += 2;
-      else if (s.startsWith("$(", j)) j = paren(j + 2);
+      else if (s.startsWith("$(", j)) j = this.paren(j + 2);
       else j++;
     }
-    return Math.min(j + 1, n);
-  };
-  const paren = (j: number): number => {
-    let depth = 1;
+    return Math.min(j + 1, s.length);
+  }
+
+  /** From just inside `$(` at `j` to just past its `)`. */
+  private paren(j: number): number {
+    const s = this.code;
+    const n = s.length;
+    // The offsets walked inside each paren still open: they share its end.
+    const open: number[][] = [[]];
+    const close = (end: number) => {
+      for (const w of open.pop()!) this.parenEnd.set(w, end);
+    };
     while (j < n) {
+      const known = this.parenEnd.get(j);
+      if (known !== undefined) {
+        close((j = known));
+        if (!open.length) return j;
+        continue;
+      }
+      open.at(-1)!.push(j);
       const c = s[j]!;
       if (c === "\\") j += 2;
-      else if (c === "'") {
-        const k = s.indexOf("'", j + 1);
-        j = k < 0 ? n : k + 1;
-      } else if (c === '"') j = dquote(j + 1);
+      else if (c === "'") j = this.past("'", j + 1);
+      else if (c === '"') j = this.dquote(j + 1);
       else {
-        if (c === "(") depth++;
-        else if (c === ")" && --depth === 0) return j + 1;
         j++;
+        if (c === "(") open.push([]);
+        else if (c === ")") {
+          close(j);
+          if (!open.length) return j;
+        }
       }
     }
+    while (open.length) close(n);
     return n;
-  };
-  while (i < n && !WORD_STOP.has(s[i]!)) {
-    const c = s[i]!;
-    if (c === "\\") i += 2;
-    else if (c === "'") {
-      const k = s.indexOf("'", i + 1);
-      i = k < 0 ? n : k + 1;
-    } else if (c === '"') i = dquote(i + 1);
-    else if (s.startsWith("$(", i)) i = paren(i + 2);
-    else if (s.startsWith("${", i)) {
-      const k = s.indexOf("}", i + 2);
-      i = k < 0 ? n : k + 1;
-    } else if (c === "`") {
-      const k = s.indexOf("`", i + 1);
-      i = k < 0 ? n : k + 1;
-    } else i++;
   }
-  return Math.min(i, n);
+
+  /** The end of the shell word at `i`: quotes, `$(…)`, `${…}` and backticks balanced. */
+  end(i: number): number {
+    const s = this.code;
+    const n = s.length;
+    const walked: number[] = [];
+    let end = 0;
+    while (i < n && !WORD_STOP.has(s[i]!)) {
+      if ((end = this.wordEnd[i]!)) break;
+      walked.push(i);
+      const c = s[i]!;
+      if (c === "\\") i += 2;
+      else if (c === "'") i = this.past("'", i + 1);
+      else if (c === '"') i = this.dquote(i + 1);
+      else if (s.startsWith("$(", i)) i = this.paren(i + 2);
+      else if (s.startsWith("${", i)) i = this.past("}", i + 2);
+      else if (c === "`") i = this.past("`", i + 1);
+      else i++;
+    }
+    end ||= Math.min(i, n);
+    for (const w of walked) this.wordEnd[w] = end;
+    return end;
+  }
+
+  /** `literalWord` of the word at `p`, its two edges only; null when it is not fixed. */
+  private edges(p: number): WordEdges | null {
+    const w = this.code.slice(p, this.end(p));
+    const pieces: { at: number; text: string }[] = [];
+    let known: WordEdges | null = { head: "", tail: "" };
+    for (let i = 0; i < w.length; ) {
+      const memo = this.edgesAt.get(p + i);
+      if (memo !== undefined) {
+        known = memo;
+        break;
+      }
+      const piece = literalPiece(w, i);
+      pieces.push({ at: p + i, text: piece?.text ?? "" });
+      if (!piece) {
+        known = null;
+        break;
+      }
+      i = piece.next;
+    }
+    for (const { at, text } of pieces.reverse()) {
+      if (known) {
+        known = {
+          head: (text.slice(0, WORD_EDGE) + known.head).slice(0, WORD_EDGE),
+          tail: (text.slice(-WORD_EDGE) + known.tail).slice(-WORD_EDGE),
+        };
+      }
+      this.edgesAt.set(at, known);
+    }
+    return known;
+  }
+
+  /** The word at `p` as `literalWord` reads it, else as written: its first `WORD_EDGE` characters. */
+  head(p: number): string {
+    return this.edges(p)?.head ?? this.raw(p);
+  }
+
+  /** The word at `p` as written: its first `WORD_EDGE` characters. */
+  raw(p: number): string {
+    return this.code.slice(p, Math.min(this.end(p), p + WORD_EDGE));
+  }
+
+  /** The word at `p` past its last `/`, exact when under `WORD_EDGE` long; empty when it is not fixed. */
+  base(p: number): string {
+    return (this.edges(p)?.tail ?? "").split("/").pop()!;
+  }
 }
 
 /**
  * Every offset where a COMMAND WORD starts: a separator on `view` (so it is
  * unquoted; a newline inside a quote is none), the reserved openers, then the
- * prefixes walked as WORDS on `code`, each read through `literalWord` (`\gh`,
+ * prefixes walked as WORDS on `code`, each read as `literalWord` does (`\gh`,
  * `'gh'` and `"echo"` are read as the shell reads them) — an assignment, and
  * `env`/`xargs`/`timeout`/`nice`/`time`/`command`/`exec`/`nohup`/`!` with
  * their options. Which option takes a value is not known, so an option
  * followed by a word not starting with `-` is walked both ways (fix round 2:
  * a per-prefix option table dropped `env -S gh pr merge 5`); a visited
- * (offset, mode) pair is never walked again, across separators too. That does
- * not make it linear: a separator inside a word (`'x'{`, a `\⏎`) starts a walk
- * mid-word, and that input grows superlinearly (#256 item 2, open). The deny
- * hook's `command_starts` is the same walk.
+ * (offset, mode) pair is never walked again, across separators too, and a
+ * start inside a word (`'x'{`, a `\⏎`) takes the word's end from `ShellWords`.
+ * The deny hook's `command_starts` is the same walk without that memory.
  */
-function commandStarts(view: string, code: string, quotedNl: Set<number>): number[] {
+function commandStarts(view: string, words: ShellWords, quotedNl: Set<number>): number[] {
+  const { code } = words;
   const starts = new Set<number>();
   const seen = new Set<string>();
-  const lit = (p: number, q: number) => literalWord(code.slice(p, q)) ?? code.slice(p, q);
   for (const m of view.matchAll(CMD_SEP_RE)) {
     if (quotedNl.has(m.index!)) continue;
     let p = skipBlanks(code, m.index! + m[0].length);
-    for (let q = scanWordEnd(code, p); RESERVED_OPENERS.has(code.slice(p, q)); q = scanWordEnd(code, p)) p = skipBlanks(code, q);
+    while (RESERVED_OPENERS.has(words.raw(p))) p = skipBlanks(code, words.end(p));
     const todo: [number, boolean][] = [[p, false]];
     while (todo.length) {
       let [p, opts] = todo.pop()!;
@@ -2507,18 +2608,18 @@ function commandStarts(view: string, code: string, quotedNl: Set<number>): numbe
       const key = `${p}:${opts ? 1 : 0}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const q = scanWordEnd(code, p);
+      const q = words.end(p);
       if (q === p) continue;
       const w = code.slice(p, q);
-      const lw = lit(p, q);
+      const lw = words.head(p);
       if (opts) {
         // A prefix's options, or the command after them.
         todo.push([p, false]);
         if (lw.startsWith("-")) {
           todo.push([q, true]);
           const r = skipBlanks(code, q);
-          const s = scanWordEnd(code, r);
-          if (s > r && !lit(r, s).startsWith("-")) todo.push([s, true]);
+          const s = words.end(r);
+          if (s > r && !words.head(r).startsWith("-")) todo.push([s, true]);
         } else if (/^\d/.test(lw)) todo.push([q, true]); // timeout's duration, nice's adjustment
         continue;
       }
@@ -2537,7 +2638,8 @@ const REDIRECT_OP_RE = /<<<|<<-?|<>|>>|>\||[<>]&?/y;
  * blanked, quotes kept): quotes, `$(…)` and backticks balanced across lines,
  * a redirect and its target skipped; it stops at the command's end.
  */
-function codeWords(code: string, p: number): string[] {
+function codeWords(words: ShellWords, p: number): string[] {
+  const { code } = words;
   const out: string[] = [];
   const n = code.length;
   for (;;) {
@@ -2549,10 +2651,10 @@ function codeWords(code: string, p: number): string[] {
     const m = REDIRECT_OP_RE.exec(code);
     if (m) {
       p = skipBlanks(code, p + m[0].length);
-      if (p < n && !"\n;&|()<>".includes(code[p]!)) p = scanWordEnd(code, p);
+      if (p < n && !"\n;&|()<>".includes(code[p]!)) p = words.end(p);
       continue;
     }
-    const q = scanWordEnd(code, p);
+    const q = words.end(p);
     if (q === p) return out;
     if (q < n && (code[q] === "<" || code[q] === ">") && /^\d+$/.test(code.slice(p, q))) {
       p = q; // the `2` of `2>&1`
@@ -2571,35 +2673,47 @@ function codeWords(code: string, p: number): string[] {
  */
 export function literalWord(w: string): string | null {
   const out: string[] = [];
-  const n = w.length;
-  let i = 0;
-  while (i < n) {
-    const c = w[i]!;
-    if (c === "'") {
-      const j = w.indexOf("'", i + 1);
-      if (j < 0) return null;
-      out.push(w.slice(i + 1, j));
-      i = j + 1;
-    } else if (c === '"') {
-      i++;
-      while (i < n && w[i] !== '"') {
-        if (w[i] === "\\" && i + 1 < n && '$`"\\\n'.includes(w[i + 1]!)) {
-          if (w[i + 1] !== "\n") out.push(w[i + 1]!);
-          i += 2;
-        } else if (w[i] === "$" || w[i] === "`") return null;
-        else out.push(w[i++]!);
-      }
-      if (i >= n) return null;
-      i++;
-    } else if (c === "\\") {
-      // A line continuation (`\<newline>`) is removed whole, as bash removes it.
-      if (w[i + 1] !== "\n") out.push(w.slice(i + 1, i + 2));
-      i += 2;
-    } else if (c === "$" || c === "`") return null;
-    else if (c === "{" && /^\{[^{}\s]*(?:,|\.\.)[^{}\s]*\}/.test(w.slice(i))) return null;
-    else out.push(w[i++]!);
+  for (let i = 0; i < w.length; ) {
+    const piece = literalPiece(w, i);
+    if (!piece) return null;
+    out.push(piece.text);
+    i = piece.next;
   }
   return out.join("");
+}
+
+/** A brace group with no space or brace in it; an EXPANSION when it holds a `,` or `..`. */
+const BRACE_GROUP_RE = /\{([^{}\s]*)\}/y;
+
+/** One quoted span, escape or character of `w` at `i`: its text and what follows it; null when not fixed. */
+function literalPiece(w: string, i: number): { text: string; next: number } | null {
+  const n = w.length;
+  const c = w[i]!;
+  if (c === "'") {
+    const j = w.indexOf("'", i + 1);
+    return j < 0 ? null : { text: w.slice(i + 1, j), next: j + 1 };
+  }
+  if (c === '"') {
+    const out: string[] = [];
+    i++;
+    while (i < n && w[i] !== '"') {
+      if (w[i] === "\\" && i + 1 < n && '$`"\\\n'.includes(w[i + 1]!)) {
+        if (w[i + 1] !== "\n") out.push(w[i + 1]!);
+        i += 2;
+      } else if (w[i] === "$" || w[i] === "`") return null;
+      else out.push(w[i++]!);
+    }
+    return i >= n ? null : { text: out.join(""), next: i + 1 };
+  }
+  // A line continuation (`\<newline>`) is removed whole, as bash removes it.
+  if (c === "\\") return { text: w[i + 1] === "\n" ? "" : w.slice(i + 1, i + 2), next: i + 2 };
+  if (c === "$" || c === "`") return null;
+  if (c === "{") {
+    BRACE_GROUP_RE.lastIndex = i;
+    const group = BRACE_GROUP_RE.exec(w)?.[1];
+    if (group !== undefined && (group.includes(",") || group.includes(".."))) return null;
+  }
+  return { text: c, next: i + 1 };
 }
 
 /** The index of the first non-flag word from `i`: `-R`/`--repo` take the next word. */
@@ -2620,10 +2734,9 @@ function ghPositional(words: string[], i: number): number | null {
  * merge 5` merges), and the command word through `literalWord` (`\gh`), in
  * any case (#266: APFS runs `GH`; gh's `pr` and `merge` are case-sensitive).
  */
-function ghCall(code: string, p: number): { verb: "merge" | "api"; i: number; words: string[] } | null {
-  const q = scanWordEnd(code, p);
-  if ((literalWord(code.slice(p, q)) ?? "").split("/").pop()!.toLowerCase() !== "gh") return null;
-  const words = codeWords(code, q);
+function ghCall(text: ShellWords, p: number): { verb: "merge" | "api"; i: number; words: string[] } | null {
+  if (text.base(p).toLowerCase() !== "gh") return null;
+  const words = codeWords(text, text.end(p));
   const i = ghPositional(words, 0);
   if (i === null) return null;
   const sub = literalWord(words[i]!);
@@ -2889,8 +3002,9 @@ export function mergeVerbsOf(command: string): MergeVerb[] {
 export function mergeVerbs(reading: Pick<ShellReading, "view" | "code" | "outside" | "quotedNl">): MergeVerb[] {
   const out: MergeVerb[] = [];
   const { view, outside, code, quotedNl } = reading;
-  for (const p of commandStarts(view, code, quotedNl)) {
-    const call = ghCall(code, p);
+  const text = new ShellWords(code);
+  for (const p of commandStarts(view, text, quotedNl)) {
+    const call = ghCall(text, p);
     if (!call) continue;
     if (call.verb === "merge") {
       if (isBareHelpProbe(view, outside, p)) continue;
@@ -3054,10 +3168,10 @@ export function branchRenames(
 ): { from: string; to: string; at: number; dirs: string[] | null }[] {
   const out: { from: string; to: string; at: number; dirs: string[] | null }[] = [];
   const { view, code, quotedNl } = reading;
-  for (const p of commandStarts(view, code, quotedNl)) {
-    const q = scanWordEnd(code, p);
-    if ((literalWord(code.slice(p, q)) ?? "").split("/").pop() !== "git") continue;
-    const words = codeWords(code, q).map(literalWord);
+  const text = new ShellWords(code);
+  for (const p of commandStarts(view, text, quotedNl)) {
+    if (text.base(p) !== "git") continue;
+    const words = codeWords(text, text.end(p)).map(literalWord);
     let i = 0;
     // The `-C` directories in order (fix round 1 F2), or null when an option
     // moves the repository some other way (`--git-dir`, `--work-tree`) or a
@@ -5340,9 +5454,10 @@ function renameShellDir(
   const home = HOME_PREFIX_RE.exec(fallback)?.[0];
   let path: string | undefined = workdir;
   let viaWorkdir = workdir !== undefined;
-  for (const p of commandStarts(view, code, quotedNl)) {
+  const text = new ShellWords(code);
+  for (const p of commandStarts(view, text, quotedNl)) {
     if (p >= at) break;
-    const raw = codeWords(code, p);
+    const raw = codeWords(text, p);
     const words = raw.map(literalWord);
     if (words[0] === "eval") {
       if (raw.slice(1).some((x) => /(?:^|[^\w-])(?:cd|pushd|popd)(?![\w-])/.test(x))) return null;
@@ -5688,7 +5803,8 @@ const COPY_WORD_AT_RE = /(?:[^\s;&|()<>]*\/)?(?:pbcopy|[Cc][Ll][Ii][Pp]\.[Ss][Hh
  */
 function printedComposeText(reading: ShellReading): string | null {
   const { view, code, quotedNl } = reading;
-  const starts = commandStarts(view, code, quotedNl);
+  const words = new ShellWords(code);
+  const starts = commandStarts(view, words, quotedNl);
   const back = (p: number) => {
     while (p >= 0 && (code[p] === " " || code[p] === "\t")) p--;
     return p;
@@ -5710,24 +5826,23 @@ function printedComposeText(reading: ShellReading): string | null {
         else if (view[o] === open && --depth === 0) break;
       }
       if (o < 0) continue;
-      producer = starts.find((s) => s > o && s < end && !ASSIGN_WORD_RE.test(code.slice(s, scanWordEnd(code, s))));
+      producer = starts.find((s) => s > o && s < end && !ASSIGN_WORD_RE.test(code.slice(s, words.end(s))));
     } else {
       producer = starts.filter((s) => s < bar).at(-1);
     }
     if (producer === undefined) continue;
-    const text = printedText(code, producer);
+    const text = printedText(words, producer);
     if (text !== null) return text;
   }
   return null;
 }
 
 /** The output of the `printf` or `echo` at `p` when its words are literal, else null. */
-function printedText(code: string, p: number): string | null {
-  const q = scanWordEnd(code, p);
-  const cmd = (literalWord(code.slice(p, q)) ?? "").split("/").pop();
+function printedText(text: ShellWords, p: number): string | null {
+  const cmd = text.base(p);
   if (cmd !== "printf" && cmd !== "echo") return null;
   const words: string[] = [];
-  for (const w of codeWords(code, q)) {
+  for (const w of codeWords(text, text.end(p))) {
     const lit = literalWord(w);
     if (lit === null) return null;
     words.push(lit);

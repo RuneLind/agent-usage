@@ -43,8 +43,8 @@ jobs:
     # 15-minute bound is still an order of magnitude of headroom.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           # PINNED, for the same reason `make typecheck` calls the local tsc
           # rather than `bunx tsc`: `latest` re-decides the toolchain on every
@@ -79,7 +79,7 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # shellcheck is not in the macOS runner image, and `make lint`'s own
       # fallback fetches it through bunx — which pulls the binary ANONYMOUSLY
       # from GitHub releases, on an egress IP shared with the whole macOS runner

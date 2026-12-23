@@ -9122,13 +9122,15 @@ const cardinalRound = (word: string): number => CARDINAL_ROUND[word.toLowerCase(
  * third round`, `: three rounds on the lexer`. A verify scope may name it
  * first, `fix` optional (v34): `(P3 fix round 3 on …`, `: muninn #702 round 3`.
  * A two-token scope the verify grammar refuses (`muninn P3`, ruling N9) is
- * read and DROPPED (fix round 2 batch 3): the check stands, unscoped.
+ * read and DROPPED (fix round 2 batch 3): the check stands, unscoped. The
+ * second run of blanks needs a mark before it: two runs side by side split
+ * 8,000 spaces every way (20 s).
  */
 const CLASS_CHECK_DROPPED_SCOPE =
   String.raw`${VERIFY_SLICE_REFUSED}(?!(?:the|an?|this|that|our|its|each)[ \t])` +
   String.raw`[A-Za-z][A-Za-z0-9]*(?:[-._][A-Za-z0-9]+){0,6}[ \t]{1,2}(?-i:[A-Z]|P\d{1,3}[a-z]?)(?![\w-])[ \t]{0,2},?[ \t]+`;
-const CLASS_CHECK_ROUND_RE = new RegExp(
-  String.raw`^[*_]{0,3}[ \t]*[:,(—–-]?[*_]{0,3}[ \t]*` +
+export const CLASS_CHECK_ROUND_RE = new RegExp(
+  String.raw`^[*_]{0,3}[ \t]*(?:(?:[:,(—–-][*_]{0,3}|[*_]{1,3})[ \t]*)?` +
     String.raw`(?:(?:(?<scope>${VERIFY_ROUND_SCOPE})|${CLASS_CHECK_DROPPED_SCOPE})(?:fix[ \t]+)?(?:round|runde)[ \t]+(\d{1,3})\b` +
     String.raw`|${ORDINAL_ROUND_PHRASE}|${COUNT_ROUND_SHAPE})`,
   "i",

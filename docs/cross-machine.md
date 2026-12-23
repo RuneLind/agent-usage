@@ -616,17 +616,19 @@ host keeps that host.
 > installs nothing — use [`scripts/ensure-serve.sh`](../scripts/ensure-serve.sh)
 > and its `SessionStart` hook instead.
 
-Five LaunchAgent plists live in `deploy/`. Two are **templates** — fill in
+Six LaunchAgent plists live in `deploy/`. Three (**serve**, **sync** and
+**confirm-export**) are rendered from the checkout they run out of — fill in
 `__BUN__` (from `which bun`), `__REPO__` (this checkout's absolute path) and
 `__LOGDIR__` (`~/Library/Logs/agent-usage`), plus — on the **serve** plist,
 which is the only one that listens — `__HOST__` (the bind address) and the
 `__CONFIG_FLAG__` / `__CONFIG_PATH__` pair, which becomes `--config` and the
 config path on a multi-machine host and is **deleted outright** on one with no
 `claude-usage.json` (`serve` exits 1 on a `--config` that is not there, so
-leaving those two in place installs a job that only crash-loops). The other two hardcode their paths
-because they are installed by hand on a machine this checkout's Makefile never
-runs on, so nothing here could render them. (Only the **push** job genuinely
-needs no checkout on that machine — the **reap** job runs
+leaving those two in place installs a job that only crash-loops). The other three
+(**push**, **push-opencode** and **reap**) hardcode their paths and take only the
+dashboard's address, from `make render-hand-plists`, because they are installed by
+hand on another machine. (Only the two **push** jobs need no checkout on that
+machine — the **reap** job runs
 `scripts/reap-sessions.sh` out of one and needs the repo present, just not bun.)
 Which ones you install depends on the machine's role and whether the source can
 run sshd — [`deploy/README.md`](../deploy/README.md) is the table.

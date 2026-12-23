@@ -720,7 +720,7 @@ The weekly card is the full treatment; the other two differ only in the options
 
 It reuses the existing series route, so **nothing new is collected**:
 `GET /api/recent-series?window=weekly&bucket=60` returns ~169 hourly buckets
-aligned to the actual reset (`resolveWindowSince` → `weeklyWindowFor`, not a
+aligned to the actual reset (`resolveWindow` → `weeklyWindowFor`, not a
 calendar week). `bucket=` is the client pinning the grid to this window rather
 than to the overview's toggle; since the ladder's ≤7d rung became hourly it now
 asks for the same 169 columns the ladder would give a week anyway — see the
@@ -1488,7 +1488,7 @@ appending to a per-week file that is only ever added to:
 
 Readings within an entry increase monotonically. A percentage that *drops*
 under an unchanged window start is not a bad reading — it is an
-[out-of-band counter reset](#out-of-band-resets-weeklywindowstartiso), the one
+[out-of-band counter reset](#out-of-band-resets-declared-from-the-card-or-weeklywindowstartiso), the one
 thing that can lower a live gauge — so it **opens a second entry** instead of
 being refused. Refusing would end the record for the rest of that week,
 silently, in exactly the situation worth recording.
