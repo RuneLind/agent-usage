@@ -150,8 +150,13 @@ describe("3: the real --rebuild entry takes the lock, and the exit hook gives it
       }
     };
     try {
-      await readUntil(stale);
-      expect(stdout).toContain(`ignored a stale serve pidfile ${stale}`);
+      // Killing the child ends its stdout, so a missing line fails with its output.
+      const giveUp = setTimeout(() => child.kill(), 15_000);
+      await readUntil(`ignored a stale serve pidfile ${stale}`);
+      clearTimeout(giveUp);
+      if (!stdout.includes(stale)) {
+        throw new Error(`the rebuild never got past its guard:\n${stdout}${await new Response(child.stderr).text()}`);
+      }
       expect(existsSync(lock)).toBe(true);
       expect(JSON.parse(readFileSync(lock, "utf8")).pid).toBe(child.pid);
       // A serve starting now is refused by the real process probe.
