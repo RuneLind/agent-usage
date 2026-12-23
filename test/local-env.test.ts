@@ -16,6 +16,7 @@ import { describe, expect, test } from "bun:test";
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { realTool } from "./capture-env.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
@@ -100,7 +101,7 @@ function binWithStubCurl(dir: string): string {
   mkdirSync(bin);
   for (const t of ["bash", "cat", "cp", "date", "dirname", "grep", "hostname", "id",
     "jq", "mkdir", "mktemp", "mv", "printf", "readlink", "rm", "sed", "tee", "tr", "uname"]) {
-    const real = Bun.which(t);
+    const real = realTool(t);
     if (real) symlinkSync(real, join(bin, t));
   }
   writeFileSync(join(bin, "curl"), "#!/bin/sh\nprintf 000\n", { mode: 0o755 });

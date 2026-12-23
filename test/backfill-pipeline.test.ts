@@ -263,6 +263,8 @@ describe("the backfill is idempotent and leaves cursors alone", () => {
         "--force",
         "--rebuild",
       ],
+      // Without `env` the child gets the environment bun started with, not the preload's.
+      env: { ...process.env },
     });
     expect(proc.exitCode).toBe(1);
     expect(proc.stderr.toString()).toMatch(/--rebuild deletes every/);

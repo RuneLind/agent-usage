@@ -9,7 +9,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { cleanupTempDirs, tempDir } from "./capture-env.ts";
+import { cleanupTempDirs, realTool, tempDir } from "./capture-env.ts";
 
 const SCRIPT = join(import.meta.dir, "..", "scripts", "wiki-stamp-hook.sh");
 const FIXTURES = join(import.meta.dir, "fixtures", "wiki-stamp");
@@ -44,7 +44,7 @@ function binWith(opts: { jq?: boolean; bun?: string | false; trace?: string }): 
   const place = (real: string, t: string) =>
     opts.trace && t !== "bash" ? traceShim(real, t, join(bin, t), opts.trace) : symlinkSync(real, join(bin, t));
   for (const t of tools) {
-    const real = Bun.which(t);
+    const real = realTool(t);
     expect(real, `${t} must be on this host's PATH for the fake bin to be honest`).toBeTruthy();
     place(real!, t);
   }
@@ -67,10 +67,10 @@ function binWith(opts: { jq?: boolean; bun?: string | false; trace?: string }): 
  * it first with a builtin.
  */
 function traceShim(real: string, name: string, at: string, log: string): void {
-  const [wc, mktemp, rm] = ["wc", "mktemp", "rm"].map((t) => Bun.which(t)!);
+  const [wc, mktemp, rm] = ["wc", "mktemp", "rm"].map((t) => realTool(t)!);
   const q = JSON.stringify;
   const counted = name === "awk" || name === "cat"
-    ? `t=$(${q(mktemp)}); ${q(Bun.which("cat")!)} > "$t"; n=$(${q(wc)} -c < "$t"); n=\${n//[[:space:]]/}\n` +
+    ? `t=$(${q(mktemp)}); ${q(realTool("cat")!)} > "$t"; n=$(${q(wc)} -c < "$t"); n=\${n//[[:space:]]/}\n` +
       `printf '%s\t%s\t%s\n' ${q(name)} "$o" "$n" >> ${q(log)}\n${q(real)} "$@" < "$t"; rc=$?; ${q(rm)} -f "$t"; exit $rc\n`
     : `printf '%s\t%s\t-\n' ${q(name)} "$o" >> ${q(log)}\nexec ${q(real)} "$@"\n`;
   writeFileSync(

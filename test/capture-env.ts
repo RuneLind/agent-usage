@@ -49,6 +49,16 @@ export const HOST =
   Bun.spawnSync({ cmd: ["hostname", "-s"] }).stdout.toString().trim() || "unknown";
 
 /**
+ * The absolute path of the real `name`: the system directories first, then PATH.
+ *
+ * A wrapper can sit first on PATH. Claude Code's `rm` guard does, and it runs
+ * the next `rm` on PATH, so a fake `rm` that calls the guard is called back by it.
+ */
+export function realTool(name: string, path = process.env.PATH ?? ""): string | null {
+  return Bun.which(name, { PATH: `/usr/bin:/bin:${path}` });
+}
+
+/**
  * A bin dir holding the ordinary userland these scripts assume MINUS the named
  * tools — the honest shape of "no jq here". A PATH containing nothing but a
  * shell is a different (and undefended) scenario: these scripts resolve paths
@@ -57,20 +67,20 @@ export const HOST =
  * userland").
  */
 export function posixBinWithout(...missing: string[]): string {
-  // THE RIG'S OWN GUARD. The loop below silently skips any tool `Bun.which`
+  // THE RIG'S OWN GUARD. The loop below silently skips any tool `realTool`
   // cannot resolve, so on a host (or a CI runner) without jq the "no jq" tests
   // would build a bin dir that never had jq in it and assert the script's
   // no-jq behaviour against a PATH that is identical to the one every other
   // test uses — vacuously green, and green in exactly the case the tests exist
   // to catch. jq and curl are the two the scripts actually depend on.
-  expect(Bun.which("jq")).toBeTruthy();
-  expect(Bun.which("curl")).toBeTruthy();
+  expect(realTool("jq")).toBeTruthy();
+  expect(realTool("curl")).toBeTruthy();
   const bin = tempDir("cu-posixbin-");
   const tools = ["bash", "cat", "curl", "date", "dirname", "find", "hostname",
     "id", "jq", "mkdir", "mv", "readlink", "rm", "sleep"];
   for (const t of tools) {
     if (missing.includes(t)) continue;
-    const real = Bun.which(t);
+    const real = realTool(t);
     if (real) symlinkSync(real, join(bin, t));
   }
   return bin;
