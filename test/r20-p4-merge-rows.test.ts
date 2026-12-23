@@ -24,6 +24,7 @@ import {
 } from "../src/pipeline-ledger";
 import { PIPELINE_MARKERS_VERSION } from "../src/pipeline-markers";
 import { SqliteStore } from "../src/store";
+import { realTool } from "./capture-env.ts";
 
 const day = (d: number, hh = 12, mm = 0, ss = 0) => new Date(Date.UTC(2026, 10, d, hh, mm, ss)).toISOString();
 
@@ -353,7 +354,7 @@ if (a[0] === "pr" && a[1] === "view") {
       git("init", "-q");
       git("commit", "-q", "--allow-empty", "-m", "Ship it (#3625)");
       sha = new TextDecoder().decode(git("rev-parse", "HEAD").stdout).trim();
-      symlinkSync(Bun.which("git")!, join(bin, "git"));
+      symlinkSync(realTool("git")!, join(bin, "git"));
       dbPath = join(dir, "u.db");
       new SqliteStore(dbPath).close();
       path0 = process.env.PATH;
@@ -390,7 +391,7 @@ describe("finding 13: the backfill survives a missing gh", () => {
     Bun.spawnSync(["git", "-C", repo, "init", "-q"], { env });
     Bun.spawnSync(["git", "-C", repo, "commit", "-q", "--allow-empty", "-m", "Ship it (#3625)"], { env });
     const sha = new TextDecoder().decode(Bun.spawnSync(["git", "-C", repo, "rev-parse", "HEAD"]).stdout).trim();
-    symlinkSync(Bun.which("git")!, join(bin, "git"));
+    symlinkSync(realTool("git")!, join(bin, "git"));
     const dbPath = join(dir, "u.db");
     new SqliteStore(dbPath).close();
     const db = new Database(dbPath);

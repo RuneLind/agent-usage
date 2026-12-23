@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteStore } from "../src/store";
 import { startServer, type RunningServer } from "../src/server";
-import { setFoldClockForTest } from "../src/routes";
+import { FOLD_CACHE_MAX, setFoldClockForTest } from "../src/routes";
 import type { UsageRow } from "../src/parse";
 
 /**
@@ -334,4 +334,43 @@ describe("the all-time fold cache", () => {
     expect(allTimeBuilds).toBe(1);
   });
 
+  test("the cache holds FOLD_CACHE_MAX keys, and one more evicts the oldest", async () => {
+    setFoldClockForTest(() => 0); // nothing expires: only the cap can evict
+    const { get, countCalls } = await fixture();
+    const watched = () => countCalls("sessions", async () => void (await get("/api/sessions")));
+    expect(await watched()).toBe(1);
+    for (let n = 1; n < FOLD_CACHE_MAX; n++) await get(`/api/models?project=/a/${n}`);
+    expect(await watched()).toBe(0); // the cache is exactly full
+    for (let n = 0; n < FOLD_CACHE_MAX; n++) await get(`/api/models?project=/b/${n}`);
+    expect(await watched()).toBe(1);
+  });
+
+  test("a hit makes a key the youngest, so eviction takes the least recently used", async () => {
+    setFoldClockForTest(() => 0);
+    const { get, countCalls } = await fixture();
+    const watched = () => countCalls("sessions", async () => void (await get("/api/sessions")));
+    expect(await watched()).toBe(1);
+    for (let n = 1; n < FOLD_CACHE_MAX; n++) await get(`/api/models?project=/a/${n}`);
+    expect(await watched()).toBe(0); // the hit: first built, now last read
+    await get("/api/models?project=/b/0"); // evicts one key
+    expect(await watched()).toBe(0);
+  });
+
+  test("a miss sweeps expired entries before evicting a live one", async () => {
+    let now = 0;
+    setFoldClockForTest(() => now);
+    const { get, countCalls } = await fixture();
+    await get("/api/sessions");
+    now = 59_000;
+    for (let n = 1; n < FOLD_CACHE_MAX; n++) await get(`/api/models?project=/live/${n}`);
+    now = 59_500;
+    // A hit: the youngest entry, and still the first to expire (at 60 s).
+    await get("/api/sessions");
+    now = 61_000;
+    await get("/api/models?project=/new");
+    const oldestLive = () => countCalls("modelSplit", async () => void (await get("/api/models?project=/live/1")));
+    expect(await oldestLive()).toBe(0);
+    now = 59_000 + 60_000; // expired: the same request now builds
+    expect(await oldestLive()).toBe(1);
+  });
 });

@@ -24,10 +24,10 @@ const DEPLOY = join(import.meta.dir, "..", "deploy");
 const PLIST = readFileSync(join(DEPLOY, "com.rune.agent-usage-serve.plist"), "utf8");
 const UNIT = readFileSync(join(DEPLOY, "agent-usage-serve.service"), "utf8");
 const MAKEFILE = readFileSync(join(import.meta.dir, "..", "Makefile"), "utf8");
-// Read for ONE claim: that `serve`'s no-flag default really is 0.0.0.0, which is
-// what makes an absent `--host` in either template a LAN exposure rather than a
-// harmless omission. Asserted rather than assumed so that changing the default
-// breaks this test instead of quietly voiding its reasoning.
+// Read for ONE claim: that `serve`'s no-flag default really is loopback, which is
+// what makes an absent `--host` in either template a silent loss of the
+// Tailscale address. Asserted so that changing the default breaks this test
+// instead of quietly voiding its reasoning.
 const MAIN_TS = readFileSync(join(import.meta.dir, "..", "src", "main.ts"), "utf8");
 
 /**
@@ -181,15 +181,13 @@ describe("the launchd plist and the systemd unit", () => {
   test("BOTH bind explicitly — neither may fall back to DEFAULT_HOST", () => {
     // The test above compares the two argvs to each other, so it stays green if
     // they drop `--host` TOGETHER. That is not a hypothetical: this unit shipped
-    // with no `--host` at all, and `DEFAULT_HOST` in src/main.ts is "0.0.0.0" —
-    // every interface, including the home LAN, on a server with no
-    // authentication over a database of verbatim prompt text. An omitted flag
-    // here is not a neutral default; it is the blunt answer taken silently.
+    // with no `--host` at all. `DEFAULT_HOST` in src/main.ts is loopback, so an
+    // omitted flag would ignore SERVE_HOST and cut off the other machines.
     // This asserts the placeholder itself, so the bind stays a rendered
     // DECISION on both platforms rather than a fallback on either.
     expect(flagsAfterServe(plistArgs())).toContain("__HOST__");
     expect(flagsAfterServe(unitArgs())).toContain("__HOST__");
-    expect(MAIN_TS).toContain('const DEFAULT_HOST = "0.0.0.0"');
+    expect(MAIN_TS).toContain('const DEFAULT_HOST = "127.0.0.1"');
   });
 
   test("put the config in the same PLACE in the argv, not merely present", () => {

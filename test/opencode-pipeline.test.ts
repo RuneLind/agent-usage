@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closedPort } from "./closed-port";
@@ -475,7 +475,8 @@ describe("the store, the tick and the backfill", () => {
       // A caught-up tick re-offers the overlap and writes nothing new.
       const count = () => (s.db.query("SELECT COUNT(*) AS n FROM pipeline_event").get() as { n: number }).n;
       const before = count();
-      ingestOpencode(s, ocPath, { host: "macpro", isProjectRoot: ROOTS });
+      utimesSync(ocPath, 1_700_000_000, 1_700_000_000); // an unchanged file is not read at all
+      expect(ingestOpencode(s, ocPath, { host: "macpro", isProjectRoot: ROOTS }).pipeline).toBe(first.pipeline);
       expect(count()).toBe(before);
 
       const ledger = buildPipelineLedger(s.pipelineLedgerInput(new Date(T0 - 3_600_000).toISOString()));

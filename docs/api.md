@@ -5,6 +5,8 @@
 > [session drill-down](./session-drilldown.md), [live sessions](./live-sessions.md).
 
 Routes are dispatched from a `Map` keyed on path, then on method (`src/routes.ts`).
+Any route answers **403** to a `Host` it does not accept, and a POST route to a
+foreign `Origin` — see [the host check](./dashboard.md#the-host-check).
 
 **Every route on this page reads Claude data today, and the reads behind most of
 them are now Claude-scoped by construction rather than by accident** (the four
@@ -403,6 +405,6 @@ unauthenticated endpoint to a single caller. What is left is the head sentence
 per LIVE row, which is a quotation rather than a transcript excerpt. The
 session drill-down now renders all of it on screen (title, previews, full
 bodies, the tools panel, and the per-agent panel under the waterfall), and the
-server binds `0.0.0.0` with no authentication. That is an accepted trade-off for
+server has no authentication, wherever `--host` binds it. That is an accepted trade-off for
 this single-user tailnet deployment (the tailnet is the access control) — do not
 expose the port to a wider network without putting real auth in front of it.

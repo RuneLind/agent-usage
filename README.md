@@ -28,14 +28,15 @@ No runtime dependencies, no framework — just Bun and the standard library.
 > [!WARNING]
 > `data/usage.db` contains verbatim prompt text, model prose, tool inputs and
 > tool results from your local Claude Code transcripts. The dashboard serves
-> that material over HTTP with no authentication. Keep it on localhost with
-> `--host 127.0.0.1` unless you have deliberately secured access to it; `serve`
-> binds every network interface by default.
+> that material over HTTP with no authentication. `serve` binds `127.0.0.1` by
+> default; keep it there unless you have deliberately secured access to it. It
+> answers only under an IP address, a name with no dot, or a dotted name you
+> list in `--host` or the config's `allowedHosts`, so a website cannot point its
+> own dotted name at it and read it through your browser
+> ([the host check](./docs/dashboard.md#the-host-check)).
 >
-> The installed service is the exception, because it is the copy that runs
-> unattended and restarts forever: `make install-serve` renders `127.0.0.1`
-> into the LaunchAgent (or the systemd unit), and reaching it from another
-> machine takes saying so —
+> `make install-serve` renders `127.0.0.1` into the LaunchAgent (or the systemd
+> unit) too, and reaching it from another machine takes saying so —
 > `make install-serve SERVE_HOST=127.0.0.1,<this-host's-tailscale-ip>`, or once
 > for every re-render in a gitignored `local.mk` next to the Makefile:
 > `SERVE_HOST ?= <same list>`. Prefer
@@ -70,11 +71,11 @@ worth being precise about what is covered:
 | `make lint`'s `plutil` half | yes | skipped, with a note (`LINT_STRICT=1` refuses) |
 | The `sync` CLI verb itself | yes | yes (portable — it shells out to `rsync`) |
 | The **sync / push / push-opencode / reap / confirm-export jobs** (the five non-serve plists: `make install-confirm-export` installs confirm-export, the rest go in by hand) | yes | **no** — macOS-only by choice, no unit counterpart |
-| CI | every push | **none** |
+| CI | every push | shellcheck only |
 
-Two caveats that matter more than the table. **CI is macOS-only and there is no
-Linux runner**, so the systemd arm is not continuously tested — `plutil` has no
-Linux equivalent and `reap-sessions.sh` uses BSD `stat -f` and `ps -o lstart=`.
+Two caveats that matter more than the table. **CI runs the test suite on macOS
+only**, so the systemd arm is not continuously tested — `reap-sessions.sh` uses
+BSD `stat -f` and `ps -o lstart=`.
 What stands in for CI is `test/deploy-units.test.ts`, and it is worth being
 exact about what that does: it reads the unit **template** as text and compares
 it to the plist, so it catches drift between the two spellings and a missing
@@ -104,7 +105,7 @@ bun install                        # dev types only (no runtime deps)
 
 bun run src/main.ts ingest         # scan every configured root into the configured DB
 bun run src/main.ts report         # per-project and per-day totals
-bun run src/main.ts serve --host 127.0.0.1  # dashboard on http://localhost:8787
+bun run src/main.ts serve          # dashboard on http://localhost:8787
 ```
 
 All three fall back to `claude-usage.json` beside the checkout when `--config`

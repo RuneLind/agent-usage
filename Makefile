@@ -69,8 +69,7 @@ endef
 # LOCALHOST BY DEFAULT, and that default is the security boundary rather than a
 # preference: data/usage.db holds verbatim prompt text, tool inputs and tool
 # results, and the server has no authentication in front of it. `serve`'s own
-# default is still 0.0.0.0 — this is the installed, unattended, restarts-forever
-# copy, which is the one worth making you say it:
+# default is loopback too. Reaching this copy from another machine takes saying so:
 #
 #   make install-serve SERVE_HOST=127.0.0.1,<your-tailscale-ip>   # + Tailscale
 #
@@ -223,7 +222,7 @@ SMOKE_URL := http://127.0.0.1:8787/api/summary
 # path/to/Makefile lint` keeps the CALLER's working directory, and a
 # cwd-relative wildcard there expands to nothing — which does not fail, it runs
 # shellcheck with zero file arguments (a usage dump and exit 3) and never
-# reaches the plutil step below.
+# reaches the plist half.
 SHELL_SRC := $(filter-out $(REPO)/scripts/live-attach.sh,$(wildcard $(REPO)/scripts/*.sh $(REPO)/deploy/*.sh $(REPO)/desktop/*.sh $(REPO)/desktop/macos/*.sh $(REPO)/desktop/gnome/*.sh))
 
 .DEFAULT_GOAL := help
@@ -294,9 +293,11 @@ test: typecheck ## Type-check, then run the test suite
 check-markers: ## Check the mandated gate anchors + counts still match test/fixtures/gate-shapes.json
 	$(BUN) run $(REPO)/scripts/check-markers-source.ts
 
-# CI's job 2, and the local read of the same answer — ONE spelling of the file
-# set (SHELL_SRC above), called from both, so a script added later cannot be
-# linted in one place and not the other.
+# Two halves, because CI runs them in two jobs: `lint-shell` on Ubuntu,
+# `lint-plist` on macOS (plutil is an Apple tool). `lint` runs both; a third
+# half would need its own CI step. ONE spelling of the file set (SHELL_SRC
+# above), called from both, so a script added later cannot be linted in one
+# place and not the other.
 #
 # shellcheck is not installed on either host, so this fetches it through bunx
 # when it has to. The npm package version is PINNED because it decides which
@@ -306,7 +307,7 @@ check-markers: ## Check the mandated gate anchors + counts still match test/fixt
 #
 # The fetch is retried ONCE, which is enough for a laptop's flaky minute and is
 # NOT enough for CI: that fetch pulls the binary ANONYMOUSLY from GitHub
-# releases, and the macOS runner fleet's shared egress IP is rate-limited there
+# releases, and a hosted runner's shared egress IP is rate-limited there
 # — 11 of 13 CI failures in the four days to 2026-08-04 were this one 403, and
 # none was ever a real finding (#83). So CI no longer takes this path at all: it
 # installs the pinned binary itself with an authenticated download and puts it
@@ -333,7 +334,10 @@ SHELLCHECK_PKG := shellcheck@4.1.0
 SHELLCHECK_BIN := 0.11.0
 
 .PHONY: lint
-lint: ## Shellcheck scripts/ + deploy/ and plutil-lint deploy/ (as CI does)
+lint: lint-shell lint-plist ## Shellcheck scripts/ + deploy/ and plutil-lint deploy/ (as CI does)
+
+.PHONY: lint-shell
+lint-shell: ## The shellcheck half of `lint`
 	@sc="$$(command -v shellcheck || true)"; \
 	if [ -z "$$sc" ] && command -v bunx >/dev/null 2>&1; then \
 		for attempt in 1 2; do \
@@ -354,6 +358,9 @@ lint: ## Shellcheck scripts/ + deploy/ and plutil-lint deploy/ (as CI does)
 		else echo "  (no bunx on PATH at all)" >&2; fi; \
 		exit 1; \
 	else echo "lint: WARNING — no shellcheck and none fetchable; skipping it (CI enforces it). \`brew install shellcheck\` to check here."; fi
+
+.PHONY: lint-plist
+lint-plist: ## The plutil half of `lint`
 	@if command -v plutil >/dev/null 2>&1; then plutil -lint $(REPO)/deploy/*.plist; \
 	elif [ "$(LINT_STRICT)" = "1" ]; then \
 		echo "lint: no plutil and LINT_STRICT=1 — the plists went unchecked." >&2; exit 1; \
@@ -367,17 +374,8 @@ print-shellcheck-bin:
 
 .PHONY: run
 # `--host $(SERVE_HOST)` FOR THE SAME REASON THE INSTALLED JOBS TAKE IT. `serve`
-# with no `--host` binds DEFAULT_HOST, which is 0.0.0.0 — every interface, for a
-# server with no authentication over a database of verbatim prompt text, tool
-# inputs and tool results.
-#
-# This target could get away with it until this commit, by accident rather than
-# by design: it hardcoded `--config`, so a checkout without claude-usage.json
-# exited 1 at `requireConfig` and never reached a bind at all. Making the config
-# conditional (above) removed that accidental brake, and `assert-service-mgr`
-# below points the no-service-manager host — a container, WSL1, a minimal image
-# — straight here. So the one host this file newly supports would have been the
-# one publishing the corpus to its LAN.
+# with no `--host` binds DEFAULT_HOST, which is 127.0.0.1, so without the flag
+# this target would ignore a SERVE_HOST set in local.mk.
 run: ## Run the dashboard in the foreground (Ctrl-C to stop)
 	$(require-bun)
 	$(require-host)
@@ -825,3 +823,10 @@ backfill-session-files: ## Populate session_files + session_jira from the transc
 rederive-api-request: ## Remove rows ingest took from api-request-blob lines (`make backup` first; ARGS=--dry-run to print the plan)
 	$(require-bun)
 	@$(BUN) run $(REPO)/scripts/rederive-api-request.ts --config $(REPO)/claude-usage.json $(ARGS)
+
+# One-shot: delete the usage rows opencode forks copied (docs/ingest.md, «Fork
+# copies»). Prints the plan; ARGS=--delete applies it, with serve stopped.
+.PHONY: delete-fork-copies
+delete-fork-copies: ## List the opencode usage rows a fork copied (`make stop && make backup` first, then ARGS=--delete to delete them)
+	$(require-bun)
+	@$(BUN) run $(REPO)/scripts/delete-fork-copies.ts --config $(REPO)/claude-usage.json $(ARGS)
