@@ -257,7 +257,9 @@ still admits only the configured labels on any run that carries a config.
   already counted. The rule is the pipeline's (see
   [opencode merges](#opencode-merges-markers-v23)) and holds for `message` and
   `session_message`. The reader returns the copies as `forkCopies`; the ingest
-  ignores them. Rows stored before the rule are removed by the script under
+  ignores them. **It does not look for the original**: if opencode deleted the
+  original session before any ingest read it, the copy is the only record of
+  that spend and it is not counted (0 such cases on 2026-12-23). Rows stored before the rule are removed by the script under
   [Fork copies](#fork-copies).
 - **`source_file` is the absolute opencode.db path.** `assertStorableKey` demands
   an absolute key on any store carrying a path base, and — since the config
@@ -407,11 +409,15 @@ It reads which messages are copies from the configured `opencodeDb`: `messages`
 stores no session creation time. A copy is deleted only while its original is
 stored: another stored row that is not a copy itself, from another opencode
 session, with the same timestamp, model, host and five token counts. One
-original covers one copy per fork. A copy without one is listed and kept.
+original covers one copy per fork. A copy with no such match is listed and kept.
+That does not mean its original is gone: a copy taken while the original call
+still ran has other token counts than the finished original, and an original
+whose session opencode has since deleted is stored but not looked for.
 Deleting changes `messages` only; `/metrics` counts Claude rows, so no
 Prometheus counter falls. On the 2026-12-23 databases it lists 168 rows
-($35.79) and keeps one empty row whose original is gone. A second run finds
-nothing.
+($35.79) and keeps one row with 0 tokens, copied from a call that was still
+running. A second run finds nothing more to delete. A `--db` that is missing or
+is not a dashboard database is refused by its path, and nothing is created.
 
 #### Known, and deliberately not handled
 

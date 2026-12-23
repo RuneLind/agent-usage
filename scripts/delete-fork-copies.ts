@@ -19,19 +19,21 @@
 // stored row that the reader keeps (so no copy vouches for another), from
 // another opencode session, equal in every column of `CONTENT`. One original
 // covers one copy per fork, so two equal rows in a fork need two originals. A
-// copy without one is listed and kept.
+// copy with no such match is listed and kept, though its original can be stored:
+// one that finished after the fork has other token counts, and one whose session
+// opencode has deleted is not in the read.
 //
 // Only `messages` rows go. `message_tags` never holds an opencode message, the
 // totals are views, and `/metrics` counts Claude rows only, so no Prometheus
 // counter falls. `session_meta` and `session_files` stay: they describe the
 // fork, which has turns of its own.
 
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { opencodeSource, openStore } from "../src/main";
 import { OPENCODE_PROVIDER, readOpencodeUsage, type OpencodeReadResult } from "../src/opencode-ingest";
 import type { UsageRow } from "../src/parse";
 import { costForTokens } from "../src/pricing";
-import { checkCursors, prepareBackfill } from "./backfill-search";
+import { checkCursors, openForReading, prepareBackfill } from "./backfill-search";
 import { refuseIfServeUp, servePort, serveRunning, type ServeCheck } from "./rederive-api-request";
 
 const HELP = `Usage: bun run scripts/delete-fork-copies.ts --config claude-usage.json [--db PATH] [--delete]
@@ -65,7 +67,7 @@ interface StoredRow {
 
 export interface Plan {
   remove: { copy: StoredRow; original: StoredRow }[];
-  /** Stored copies with no stored original left to vouch for them. */
+  /** Stored copies no original was matched to; see the header for the two ways one can still be stored. */
   keep: StoredRow[];
   /** Copies the opencode database holds and the store does not. */
   notStored: number;
@@ -139,9 +141,9 @@ export function planLines(p: Plan): string[] {
     `Copies whose original is stored: ${total(copies)}`,
     ...by("model", (r) => r.model),
     ...by("session", (r) => r.session_id),
-    `Kept, no stored original: ${total(p.keep)}`,
+    `Kept, no matching original: ${total(p.keep)}`,
     ...p.keep.map((r) => `  ${r.timestamp} ${r.model} $${usd(r).toFixed(4)}  ${r.message_id} (${r.session_id})`),
-    `Copies in the opencode database that were never stored: ${p.notStored}`,
+    `Copies in the opencode database that are not in the store: ${p.notStored}`,
   ];
 }
 
@@ -176,6 +178,9 @@ export function run(
   const apply = argv.includes("--delete");
   const { args, cfg, dbPath, cursorsBefore } = prepareBackfill(argv.filter((a) => a !== "--delete"));
   if (args.roots.length || args.force) throw new Error("--root and --force mean nothing here");
+  // Missing, or a database of something else: `openStore` would create the
+  // schema in it, and the delete would report 0 rows as a clean run.
+  if (!cursorsBefore.columns.length) throw new Error(`no dashboard database at ${dbPath}`);
   const source = opencodeSource(cfg);
   if (!source) throw new Error("needs --config naming an opencodeDb: a copy is recognised from the opencode database");
   const idle = (when: string) => refuseIfServeUp(serveCheck, dbPath, servePort(), when);
@@ -185,7 +190,7 @@ export function run(
   const read = readOpencodeUsage(source.path, { host: source.host });
   log(`${apply ? "" : "Dry run: "}fork copies in ${dbPath}, read against ${source.path}`);
   if (!apply) {
-    const db = new Database(dbPath, { readonly: true });
+    const db = openForReading(dbPath);
     try {
       for (const line of planLines(planForkCopies(db, read))) log(line);
     } finally {

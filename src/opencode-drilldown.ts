@@ -25,10 +25,11 @@
 // `agent_id IS NULL` main-loop discriminator, spelled in opencode's schema: the
 // main loop's prose and tools, with the subagents' left to the per-agent panel
 // — which this PR does not serve for opencode (see `docs/session-drilldown.md`).
+// A fork's copies of another session's turns are left out (`copiedByFork`).
 
 import { Database, type Statement } from "bun:sqlite";
 import { basename } from "node:path";
-import { openOpencodeDb, timestampMs } from "./opencode-ingest";
+import { isForkCopy, openOpencodeDb, timestampMs } from "./opencode-ingest";
 import {
   type AgentFileOps,
   type AgentStep,
@@ -49,7 +50,7 @@ import {
   STEP_TEXT_BUDGET,
 } from "./transcripts";
 import { SKILL_FOOTER_RE } from "./session-files";
-import { opencodeSchema, opencodeSessionExists, readV2OnlyParts, type V2Part } from "./opencode-v2";
+import { opencodeSchema, opencodeSession, readV2OnlyParts, type V2Part } from "./opencode-v2";
 
 /** A v2-only message's part (`opencode-v2.ts`) in the v1 SQL's row shape. */
 function v2PartRow(p: V2Part): PartRow {
@@ -58,6 +59,7 @@ function v2PartRow(p: V2Part): PartRow {
     message_id: p.messageId,
     time_created: p.timeCreated,
     msg_time_created: p.msgTimeCreated,
+    msg_clock: p.message?.time?.created,
     role: p.role,
     data: JSON.stringify(p.data),
     n: p.bytes,
@@ -134,6 +136,8 @@ interface PartRow {
   time_created: number;
   /** `message.time_created` — the trustworthy clock, and the read's own order. */
   msg_time_created: number;
+  /** `message.data.time.created` — the clock the ingest dates a usage row by. */
+  msg_clock: unknown;
   role: string;
   data: string;
   /** `length(CAST(data AS BLOB))` — BYTES, see the budget's own note. */
@@ -165,7 +169,9 @@ interface PartRow {
  * of the session — 6.1 MB for the largest live one — and only then walks it, so
  * a cap applied afterwards has already paid for what it refuses. Stepping the
  * statement and breaking means the rows past the cap are never read at all,
- * which is what the docstring on `OPENCODE_PART_BYTE_BUDGET` claims.
+ * which is what the docstring on `OPENCODE_PART_BYTE_BUDGET` claims. A fork's
+ * copied parts (`copiedByFork`) are stepped over and charged nothing, so they
+ * cannot squeeze out the fork's own turns.
  *
  * ...and that break is exactly what `db.query()` cannot survive, which is why
  * the walk is `prepare()`d and FINALIZED in the `finally` below. Measured on bun
@@ -196,7 +202,8 @@ export function readOpencodeSessionParts(
   let walk: Statement | null = null;
   try {
     const schema = opencodeSchema(db);
-    if (!opencodeSessionExists(db, schema, sessionId)) return { found: false, parts: [], byBytes: false };
+    const session = opencodeSession(db, schema, sessionId);
+    if (!session) return { found: false, parts: [], byBytes: false };
     walk = !schema.v1 ? null : db
       .prepare(
         // `length(CAST(p.data AS BLOB))` is BYTES; bare `length()` on a TEXT
@@ -207,6 +214,8 @@ export function readOpencodeSessionParts(
         `SELECT p.id, p.message_id, p.time_created, p.data,
                 length(CAST(p.data AS BLOB)) AS n,
                 m.time_created AS msg_time_created,
+                json_extract(CASE WHEN json_valid(m.data) THEN m.data ELSE '{}' END,
+                             '$.time.created') AS msg_clock,
                 json_extract(CASE WHEN json_valid(m.data) THEN m.data ELSE '{}' END,
                              '$.role') AS role
            FROM part p JOIN message m ON m.id = p.message_id
@@ -220,6 +229,7 @@ export function readOpencodeSessionParts(
       for (const p of readV2OnlyParts(db, schema, { sessionId })) yield v2PartRow(p);
     }
     for (const r of rows()) {
+      if (copiedByFork(r, session.time_created)) continue;
       if (spent + r.n > budget) {
         byBytes = true;
         break;
@@ -235,6 +245,17 @@ export function readOpencodeSessionParts(
     if (!opts.db) db.close();
   }
   return { found: true, parts, byBytes };
+}
+
+/**
+ * Whether the row hangs off a message a fork copied from another session. Such
+ * a turn belongs to the session it ran in, as a Claude fork's replayed lines do
+ * (`entry.sessionId === sessionId`), and its usage row is not stored here, so
+ * its prompt would read $0.00. Dated exactly as `readOpencodeUsage` dates it.
+ */
+function copiedByFork(r: PartRow, sessionCreated: unknown): boolean {
+  const created = timestampMs(r.msg_clock) ?? timestampMs(r.msg_time_created);
+  return created !== null && isForkCopy(created, sessionCreated);
 }
 
 /** One `part` row as an `OpencodePart`, or null for a row no reader serves. */
@@ -819,7 +840,8 @@ export function readOpencodeHandoffParts(
   const db = opts.db ?? openOpencodeDb(dbPath);
   try {
     const schema = opencodeSchema(db);
-    if (!opencodeSessionExists(db, schema, sessionId)) return { found: false, parts: [], byBytes: false };
+    const session = opencodeSession(db, schema, sessionId);
+    if (!session) return { found: false, parts: [], byBytes: false };
     const v1Rows = !schema.v1 ? [] : db
       .query(
         // `json_valid` guards both blobs, as in the full read: `json_extract`
@@ -827,6 +849,8 @@ export function readOpencodeHandoffParts(
         // short-circuit `json_valid(x) AND json_type(x, …)`.
         `SELECT p.id, p.message_id, p.time_created, p.data, 0 AS n,
                 m.time_created AS msg_time_created,
+                json_extract(CASE WHEN json_valid(m.data) THEN m.data ELSE '{}' END,
+                             '$.time.created') AS msg_clock,
                 json_extract(CASE WHEN json_valid(m.data) THEN m.data ELSE '{}' END,
                              '$.role') AS role
            FROM part p JOIN message m ON m.id = p.message_id
@@ -859,6 +883,7 @@ export function readOpencodeHandoffParts(
     const rows = [...v1Rows, ...v2Rows];
     const parts: OpencodePart[] = [];
     for (const r of rows) {
+      if (copiedByFork(r, session.time_created)) continue;
       const part = partFromRow(r);
       if (part) parts.push(part);
     }

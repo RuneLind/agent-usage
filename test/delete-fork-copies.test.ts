@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deleteForkCopies, planForkCopies, run } from "../scripts/delete-fork-copies";
@@ -167,6 +167,38 @@ describe("run", () => {
     const seen: boolean[] = [];
     deleteForkCopies(store.db, read(), () => seen.push(storedIds().includes("msg_copy")));
     expect(seen).toEqual([true, false]);
+  });
+
+  describe.each([["the dry run", []], ["--delete", ["--delete"]]])("%s", (_name, flags) => {
+    test("refuses a --db that does not exist, by its path, and creates nothing", () => {
+      const missing = join(dir, "usgae.db");
+      expect(() => go(["--db", missing, ...flags])).toThrow(`no dashboard database at ${missing}`);
+      expect(existsSync(missing)).toBe(false);
+    });
+
+    test("refuses a database that is not the dashboard's, and adds no tables to it", () => {
+      expect(() => go(["--db", oc, ...flags])).toThrow(`no dashboard database at ${oc}`);
+      const other = new Database(oc, { readonly: true });
+      expect(other.query("SELECT name FROM sqlite_master WHERE name = 'cursors'").get()).toBeNull();
+      other.close();
+    });
+  });
+
+  test("the dry run reads a WAL database copied without its -wal and -shm", () => {
+    store.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    const copy = join(dir, "copy.db");
+    copyFileSync(dbPath, copy);
+    go(["--db", copy]);
+    expect(lines).toContain("Copies whose original is stored: 1 rows, $0.00");
+  });
+
+  test("the lines say what was looked for: a kept copy has no MATCHING original, a deleted one is not in the store", () => {
+    go(["--delete"]);
+    expect(lines).toContain("Kept, no matching original: 1 rows, $0.00");
+    expect(lines).toContain("Copies in the opencode database that are not in the store: 0");
+    lines = [];
+    go([]);
+    expect(lines).toContain("Copies in the opencode database that are not in the store: 1");
   });
 
   test("--help prints the usage; no opencodeDb and stray flags are refused", () => {

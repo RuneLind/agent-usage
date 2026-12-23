@@ -351,6 +351,27 @@ export interface CursorSnapshot {
 }
 
 /**
+ * Read-only first, then read-write on failure. A `readonly: true` connection
+ * cannot create the `-shm` file that a WAL-headered database wants, so it fails
+ * outright on any copy taken without its sidecars (`cp usage.db /tmp/x.db`) —
+ * the same trap documented at length in scripts/backup-db.ts. Read-only is the
+ * belt here, not the guarantee: the callers issue only SELECTs. Bun opens
+ * lazily, so the failure shows at the first statement: hence the probe. The
+ * fallback never creates a missing file.
+ */
+export function openForReading(dbPath: string): Database {
+  let db: Database | undefined;
+  try {
+    db = new Database(dbPath, { readonly: true });
+    db.query("SELECT 1 FROM sqlite_master").get();
+    return db;
+  } catch {
+    db?.close();
+    return new Database(dbPath, { readwrite: true });
+  }
+}
+
+/**
  * The `cursors` table as it stands BEFORE this script opens the DB for writing,
  * read through a separate connection that migrates nothing.
  *
@@ -366,22 +387,11 @@ export interface CursorSnapshot {
  * the script exited 1 on a database it had not touched. Rows ADDED by the
  * concurrent live ingest are fine and are only reported; what must not happen is
  * a snapshotted row disappearing or changing.
- *
- * Read-only first, then read-write on failure. A `readonly: true` connection
- * cannot create the `-shm` file that a WAL-headered database wants, so it fails
- * outright on any copy taken without its sidecars (`cp usage.db /tmp/x.db`) —
- * the same trap documented at length in scripts/backup-db.ts. Read-only is the
- * belt here, not the guarantee: this connection issues two SELECTs.
  */
 export function snapshotCursors(dbPath: string): CursorSnapshot {
   const empty: CursorSnapshot = { columns: [], rows: new Map(), userVersion: 0 };
   if (!existsSync(dbPath)) return empty; // a DB this run is about to create
-  let db: Database;
-  try {
-    db = new Database(dbPath, { readonly: true });
-  } catch {
-    db = new Database(dbPath);
-  }
+  const db = openForReading(dbPath);
   try {
     const userVersion = (db.query("PRAGMA user_version").get() as { user_version: number })
       .user_version;

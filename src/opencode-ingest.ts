@@ -491,10 +491,12 @@ export function timestampMs(v: unknown): number | null {
  *
  * opencode forks a session by copying its messages under new ids with their
  * `time.created` kept, so a copy is older than the session holding it, and its
- * tokens were already counted on the original. The same rule as the pipeline's
- * («ONE CALL, ONE SET OF ROWS, ACROSS FORKS», `opencode-pipeline.ts`). Strictly
- * before: a message on the session's own millisecond is its own. A session with
- * no usable creation time says nothing, so its messages are kept.
+ * tokens are the original's. Nobody looks the original up: if opencode deleted
+ * its session before any ingest read it, that spend is counted nowhere. The same
+ * rule as the pipeline's («ONE CALL, ONE SET OF ROWS, ACROSS FORKS»,
+ * `opencode-pipeline.ts`). Strictly before: a message on the session's own
+ * millisecond is its own. A session with no usable creation time says nothing,
+ * so its messages are kept.
  */
 export function isForkCopy(messageCreated: number, sessionCreated: unknown): boolean {
   const created = timestampMs(sessionCreated);

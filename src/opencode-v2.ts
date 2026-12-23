@@ -103,16 +103,21 @@ export function readOpencodeSessions(db: Database, schema: OpencodeSchema): Open
   return [...v1, ...v2];
 }
 
-/** Whether `sessionId` is a session in either generation. */
-export function opencodeSessionExists(db: Database, schema: OpencodeSchema, sessionId: string): boolean {
-  for (const [table, present] of [
-    ["session", schema.v1],
-    ["session_v2", schema.v2],
+/** `sessionId`'s row in either generation, the v1 one winning as in `readOpencodeSessions`; null when neither has it. */
+export function opencodeSession(
+  db: Database,
+  schema: OpencodeSchema,
+  sessionId: string,
+): Pick<OpencodeSessionRow, "time_created"> | null {
+  for (const [table, present, created] of [
+    ["session", schema.v1, schema.v1SessionCreated ? "time_created" : "NULL AS time_created"],
+    ["session_v2", schema.v2, "time_created"],
   ] as const) {
-    if (present && db.query(`SELECT 1 AS ok FROM ${table} WHERE id = ? LIMIT 1`).get(sessionId) !== null)
-      return true;
+    if (!present) continue;
+    const row = db.query(`SELECT ${created} FROM ${table} WHERE id = ? LIMIT 1`).get(sessionId);
+    if (row !== null) return row as Pick<OpencodeSessionRow, "time_created">;
   }
-  return false;
+  return null;
 }
 
 /** The SQL term that keeps a `session_message sm` row only when v1 lacks its id. */

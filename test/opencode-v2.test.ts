@@ -228,6 +228,121 @@ describe("fork copies", () => {
   });
 });
 
+describe("a fork's copied turns in the drill-down", () => {
+  const FENCE = "```handoff\nresume here\n```";
+  /** One message with a text part, and for an assistant a `bash` call; `column` parts the row's clock from the blob's. */
+  const v1Turn = (id: string, sid: string, role: string, at: number, text: string, column = at) => {
+    db.query("INSERT INTO message VALUES (?, ?, ?, ?, ?)").run(id, sid, column, column, JSON.stringify({ role, time: { created: at } }));
+    const parts: object[] = [{ type: "text", text }];
+    if (role === "assistant") parts.push({ type: "tool", tool: "bash", state: { status: "completed", input: {}, output: "" } });
+    parts.forEach((p, i) =>
+      db.query("INSERT INTO part VALUES (?, ?, ?, ?, ?, ?)").run(`${id}/${i}`, id, sid, column, column, JSON.stringify(p)));
+  };
+  const v2Turn = (id: string, sid: string, role: string, at: number, text: string, column = at) => {
+    v2Message(id, sid, role, column, { time: { created: at, completed: at + 1 }, ...(role === "user" ? { text } : {}) });
+    if (role !== "assistant") return;
+    v2Part(id, sid, 0, column, { type: "text", text });
+    v2Part(id, sid, 1, column, v2Tool("shell", { command: "ls" }));
+  };
+  const prompts = (sid: string) => opencodePrompts(readOpencodeSessionParts(path, sid)).prompts.map((p) => [p.text, p.reply]);
+  const handoff = (sid: string) => opencodeHandoff(readOpencodeHandoffParts(path, sid)).text;
+
+  describe.each([
+    ["message", { v1: true, v2: false }, v1Session, v1Turn],
+    ["session_message", { v1: false, v2: true }, v2Session, v2Turn],
+  ] as const)("%s", (_table, tables, addSession, turn) => {
+    /** `ses_a` ran q1 and printed a handoff; `ses_fork` holds copies of both and one turn of its own. */
+    const fork = () => {
+      open(tables);
+      addSession("ses_a", REPO, null, T0);
+      turn("msg_u1", "ses_a", "user", T0 + 1, "q1");
+      turn("msg_a1", "ses_a", "assistant", T0 + 2, FENCE);
+      addSession("ses_fork", REPO, null, T0 + 1000);
+      turn("msg_cu", "ses_fork", "user", T0 + 1, "q1");
+      turn("msg_ca", "ses_fork", "assistant", T0 + 2, FENCE);
+      turn("msg_u2", "ses_fork", "user", T0 + 2000, "q2");
+      turn("msg_a2", "ses_fork", "assistant", T0 + 2001, "a2");
+    };
+
+    test("the fork shows its own turn only: prompts, tools, steps, handoff", () => {
+      fork();
+      const r = readOpencodeSessionParts(path, "ses_fork");
+      expect(prompts("ses_fork")).toEqual([["q2", "a2"]]);
+      expect(opencodeToolCounts(r)).toEqual({ bash: 1 });
+      expect(opencodeMainFeed(r).steps.map((s) => s.kind)).toEqual(["say", "tool"]);
+      expect(handoff("ses_fork")).toBeNull();
+    });
+
+    test("the session it was forked from keeps every turn", () => {
+      fork();
+      expect(prompts("ses_a")).toEqual([["q1", FENCE]]);
+      expect(handoff("ses_a")).toBe("resume here");
+    });
+
+    test("the copies cost nothing against the byte budget", () => {
+      fork();
+      // Room for either half of the fork's parts, not for both.
+      const r = readOpencodeSessionParts(path, "ses_fork", { byteBudget: 250 });
+      expect([r.byBytes, r.parts.map((p) => p.messageId)]).toEqual([false, ["msg_u2", "msg_a2", "msg_a2"]]);
+    });
+
+    test("a turn on its session's own millisecond is its own, one millisecond earlier is not", () => {
+      open(tables);
+      addSession("ses_a", REPO, null, T0);
+      turn("msg_before", "ses_a", "user", T0 - 1, "before");
+      turn("msg_equal", "ses_a", "user", T0, "equal");
+      expect(prompts("ses_a")).toEqual([["equal", null]]);
+    });
+
+    test("the message's own clock decides, as in the usage reader, not the row's", () => {
+      open(tables);
+      addSession("ses_a", REPO, null, T0);
+      turn("msg_copy", "ses_a", "assistant", T0 - 1, FENCE, T0 + 5);
+      turn("msg_own", "ses_a", "user", T0 + 1, "own", T0 - 5);
+      expect(prompts("ses_a")).toEqual([["own", null]]);
+      expect(handoff("ses_a")).toBeNull();
+    });
+
+    test("a subagent older than its root, and a session with no usable creation time, keep their turns", () => {
+      open(tables);
+      addSession("ses_root", REPO, null, T0 + 1000);
+      addSession("ses_child", REPO, "ses_root", T0);
+      turn("msg_child", "ses_child", "user", T0 + 1, "child");
+      addSession("ses_undated", REPO, null, 9e15);
+      turn("msg_u", "ses_undated", "user", T0, "undated");
+      expect(prompts("ses_child")).toEqual([["child", null]]);
+      expect(prompts("ses_undated")).toEqual([["undated", null]]);
+    });
+  });
+
+  test("a message whose blob has no clock is dated by its row", () => {
+    open({ v1: true, v2: false });
+    v1Session("ses_a", REPO, null, T0);
+    v1Turn("msg_copy", "ses_a", "user", T0 - 1, "copied");
+    v1Turn("msg_own", "ses_a", "user", T0 + 1, "own");
+    db.exec(`UPDATE message SET data = '{"role":"user"}'`);
+    expect(prompts("ses_a").map((p) => p[0])).toEqual(["own"]);
+  });
+
+  test("a database whose `session` has no time_created keeps every turn", () => {
+    open({ v1: true, v2: false });
+    v1Session("ses_a", REPO, null, T0);
+    v1Turn("msg_u", "ses_a", "user", T0 - 1, "q1");
+    db.exec("ALTER TABLE session DROP COLUMN time_created");
+    expect(prompts("ses_a").map((p) => p[0])).toEqual(["q1"]);
+  });
+
+  test("migrated: a session in both generations is dated by its v1 row, as in the usage reader", () => {
+    open({ v1: true, v2: true });
+    v1Session("ses_a", REPO, null, T0);
+    v2Session("ses_a", REPO, null, T0 + 1000);
+    v1Turn("msg_v1", "ses_a", "user", T0 + 1, "in v1");
+    v2Turn("msg_v2", "ses_a", "user", T0 + 2, "in v2");
+    v2Turn("msg_v2_copy", "ses_a", "user", T0 - 1, "copied");
+    expect(prompts("ses_a").map((p) => p[0])).toEqual(["in v1", "in v2"]);
+  });
+});
+
 describe("usage", () => {
   test("a pure v1 database reads as before (no v2 tables, nothing thrown)", () => {
     open({ v1: true, v2: false });
