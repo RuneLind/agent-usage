@@ -823,3 +823,10 @@ backfill-session-files: ## Populate session_files + session_jira from the transc
 rederive-api-request: ## Remove rows ingest took from api-request-blob lines (`make backup` first; ARGS=--dry-run to print the plan)
 	$(require-bun)
 	@$(BUN) run $(REPO)/scripts/rederive-api-request.ts --config $(REPO)/claude-usage.json $(ARGS)
+
+# One-shot: delete the usage rows opencode forks copied (docs/ingest.md, «Fork
+# copies»). Prints the plan; ARGS=--delete applies it, with serve stopped.
+.PHONY: delete-fork-copies
+delete-fork-copies: ## List the opencode usage rows a fork copied (`make stop && make backup` first, then ARGS=--delete to delete them)
+	$(require-bun)
+	@$(BUN) run $(REPO)/scripts/delete-fork-copies.ts --config $(REPO)/claude-usage.json $(ARGS)

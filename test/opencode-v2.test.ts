@@ -146,6 +146,88 @@ const TOK = { input: 100, output: 40, reasoning: 7, cache: { read: 1000, write: 
 const read = (since?: number) =>
   readOpencodeUsage(path, { host: "macpro", isProjectRoot: ROOTS, ...(since !== undefined ? { sinceTimeUpdated: since } : {}) });
 
+describe("fork copies", () => {
+  // Both generations hold one: the copy keeps `time.created` under a new id.
+  describe.each([
+    ["message", { v1: true, v2: false }, v1Session, v1Assistant],
+    ["session_message", { v1: false, v2: true }, v2Session, v2Assistant],
+  ] as const)("%s", (_table, tables, addSession, addAssistant) => {
+    const ids = (rows: { messageId: string }[]) => rows.map((r) => r.messageId).sort();
+
+    test("a message older than its session is a copy; the original and the fork's own turn stay", () => {
+      open(tables);
+      addSession("ses_a", REPO, null, T0 - 1);
+      addAssistant("msg_a", "ses_a", T0, TOK);
+      addSession("ses_fork", REPO, null, T0 + 1000);
+      addAssistant("msg_copy", "ses_fork", T0, TOK);
+      addAssistant("msg_own", "ses_fork", T0 + 2000, TOK);
+      const r = read();
+      expect(ids(r.rows)).toEqual(["msg_a", "msg_own"]);
+      expect(ids(r.forkCopies)).toEqual(["msg_copy"]);
+      expect(r.titles.map((t) => t.sessionId).sort()).toEqual(["ses_a", "ses_fork"]);
+    });
+
+    test("a message on its session's own millisecond is kept, one millisecond earlier is not", () => {
+      open(tables);
+      addSession("ses_a", REPO, null, T0);
+      addAssistant("msg_equal", "ses_a", T0, TOK);
+      addAssistant("msg_before", "ses_a", T0 - 1, TOK);
+      expect(ids(read().rows)).toEqual(["msg_equal"]);
+    });
+
+    test("a fork of a fork: each model call is read once, from the session it ran in", () => {
+      open(tables);
+      addSession("ses_a", REPO, null, T0);
+      addAssistant("msg_a", "ses_a", T0 + 1, TOK);
+      addSession("ses_b", REPO, null, T0 + 10);
+      addAssistant("msg_b_copies_a", "ses_b", T0 + 1, TOK);
+      addAssistant("msg_b", "ses_b", T0 + 11, TOK);
+      addSession("ses_c", REPO, null, T0 + 20);
+      addAssistant("msg_c_copies_a", "ses_c", T0 + 1, TOK);
+      addAssistant("msg_c_copies_b", "ses_c", T0 + 11, TOK);
+      addAssistant("msg_c", "ses_c", T0 + 21, TOK);
+      expect(ids(read().rows)).toEqual(["msg_a", "msg_b", "msg_c"]);
+    });
+
+    test("a subagent's message is dated against its own session, not its younger or older root", () => {
+      open(tables);
+      addSession("ses_root", REPO, null, T0 + 1000);
+      addSession("ses_child", REPO, "ses_root", T0);
+      addAssistant("msg_child", "ses_child", T0 + 1, TOK);
+      addSession("ses_late", REPO, "ses_root", T0 + 5000);
+      addAssistant("msg_late_copy", "ses_late", T0 + 2000, TOK);
+      expect(ids(read().rows)).toEqual(["msg_child"]);
+    });
+
+    test("a session with no usable creation time keeps its messages", () => {
+      open(tables);
+      addSession("ses_a", REPO, null, 9e15);
+      addAssistant("msg_a", "ses_a", T0, TOK);
+      expect(ids(read().rows)).toEqual(["msg_a"]);
+    });
+
+    test("ingest stores no copy, lists no session of copies alone, and titles it at its first own turn", () => {
+      open(tables);
+      addSession("ses_a", REPO, null, T0);
+      addAssistant("msg_a", "ses_a", T0 + 1, TOK);
+      addSession("ses_fork", REPO, null, T0 + 10);
+      addAssistant("msg_copy", "ses_fork", T0 + 1, TOK);
+      const s = new SqliteStore(join(dir, "usage.db"), { host: "macpro", knownHosts: ["macpro"], pathBase: dir });
+      const pass = () => ingestOpencode(s, path, { host: "macpro", isProjectRoot: ROOTS, warn: () => {} });
+      const fork = () => s.db.query("SELECT created_at AS at FROM session_meta WHERE session_id = 'ses_fork'").get();
+      try {
+        expect(pass().added).toBe(1);
+        expect(fork()).toBeNull();
+        addAssistant("msg_own", "ses_fork", T0 + 20, TOK);
+        expect(pass().added).toBe(1);
+        expect(fork()).toEqual({ at: new Date(T0 + 20).toISOString() });
+      } finally {
+        s.close();
+      }
+    });
+  });
+});
+
 describe("usage", () => {
   test("a pure v1 database reads as before (no v2 tables, nothing thrown)", () => {
     open({ v1: true, v2: false });

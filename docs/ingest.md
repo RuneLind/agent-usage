@@ -251,6 +251,14 @@ still admits only the configured labels on any run that carries a config.
   own id as `agent_id`: an opencode subagent is a separate `session` row where a
   Claude subagent shares its parent's session id. Consequence: the session list
   shows one row per root, not per opencode session.
+- **A fork's copies are skipped** (`isForkCopy`). opencode forks a session by
+  copying its messages under new ids with `time.created` kept, so a message
+  created strictly before its own session is a copy whose tokens the original
+  already counted. The rule is the pipeline's (see
+  [opencode merges](#opencode-merges-markers-v23)) and holds for `message` and
+  `session_message`. The reader returns the copies as `forkCopies`; the ingest
+  ignores them. Rows stored before the rule are removed by the script under
+  [Fork copies](#fork-copies).
 - **`source_file` is the absolute opencode.db path.** `assertStorableKey` demands
   an absolute key on any store carrying a path base, and — since the config
   floor — a key that sits under one of the directories the run is actually
@@ -381,6 +389,29 @@ still admits only the configured labels on any run that carries a config.
 - **opencode rows do not move the `/api/limits` invalidation mark.**
   `upsert` bumps `oldestWriteMs` only for Claude rows; the cached hours it drops
   hold Claude spend, which an opencode row cannot be in.
+
+#### Fork copies
+
+`scripts/delete-fork-copies.ts` lists the copies stored before the reader
+skipped them, each with the original it repeats, and deletes them with
+`--delete`. Deploy the skipping reader first.
+
+```bash
+make delete-fork-copies                  # prints the plan; safe while serve runs
+make stop && make backup
+make delete-fork-copies ARGS=--delete    # refused while serve holds the database
+make start
+```
+
+It reads which messages are copies from the configured `opencodeDb`: `messages`
+stores no session creation time. A copy is deleted only while its original is
+stored: another stored row that is not a copy itself, from another opencode
+session, with the same timestamp, model, host and five token counts. One
+original covers one copy per fork. A copy without one is listed and kept.
+Deleting changes `messages` only; `/metrics` counts Claude rows, so no
+Prometheus counter falls. On the 2026-12-23 databases it lists 168 rows
+($35.79) and keeps one empty row whose original is gone. A second run finds
+nothing.
 
 #### Known, and deliberately not handled
 

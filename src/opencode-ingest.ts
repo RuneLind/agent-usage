@@ -241,6 +241,8 @@ export interface OpencodeSessionTitle {
 export interface OpencodeReadResult {
   /** Assistant-message rows, ascending by `time_updated`. */
   rows: UsageRow[];
+  /** The rows `isForkCopy` kept out of `rows`; `scripts/delete-fork-copies.ts` reads them. */
+  forkCopies: UsageRow[];
   /**
    * `MAX(message.time_updated)` as of this read — the value to pass back as
    * `sinceTimeUpdated` next time. Never moves backwards past the watermark it
@@ -485,6 +487,21 @@ export function timestampMs(v: unknown): number | null {
 }
 
 /**
+ * Whether a message is the copy a fork made of another session's message.
+ *
+ * opencode forks a session by copying its messages under new ids with their
+ * `time.created` kept, so a copy is older than the session holding it, and its
+ * tokens were already counted on the original. The same rule as the pipeline's
+ * («ONE CALL, ONE SET OF ROWS, ACROSS FORKS», `opencode-pipeline.ts`). Strictly
+ * before: a message on the session's own millisecond is its own. A session with
+ * no usable creation time says nothing, so its messages are kept.
+ */
+export function isForkCopy(messageCreated: number, sessionCreated: unknown): boolean {
+  const created = timestampMs(sessionCreated);
+  return created !== null && messageCreated < created;
+}
+
+/**
  * Read opencode usage rows out of `dbPath`.
  *
  * OPENED READ-ONLY through `openOpencodeDb` — see there for why the URI is
@@ -575,6 +592,7 @@ export function readOpencodeUsage(
   const byId = new Map<string, SessionRow>(sessions.map((s) => [s.id, s]));
 
   const rows: UsageRow[] = [];
+  const forkCopies: UsageRow[] = [];
   for (const m of messages) {
     let data: any;
     try {
@@ -608,7 +626,8 @@ export function readOpencodeUsage(
     // opencode has no per-request identifier; the store writes '' for null.
     const requestId: string | null = null;
 
-    rows.push({
+    // The message's OWN session, not `root`: a child is younger than its root.
+    (isForkCopy(created, session?.time_created) ? forkCopies : rows).push({
       // Same spelling as `parseLine`'s, so the two producers cannot drift into
       // two dedup namespaces. opencode ASSISTANT ids — the only ones this reader
       // emits — are all 30 chars (`msg_` + 26), where production Claude ids are
@@ -659,7 +678,7 @@ export function readOpencodeUsage(
     titles.push({ sessionId: s.id, title: s.title });
   }
 
-  return { rows, watermark: Math.max(since, maxUpdated), titles };
+  return { rows, forkCopies, watermark: Math.max(since, maxUpdated), titles };
 }
 
 // ------------------------------------------------- the structured file touches
