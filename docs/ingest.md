@@ -42,9 +42,9 @@
   no Mythos 5.2 row has been seen, so its metering is unmeasured.
   Fable 5.1 (`claude-fable-5-1`) is at its list price: Fable 5's rates, with
   cache reads at $0.25 (0.025×). So the Fable calibration history shows its
-  weeks (September 2026) with the new spend beside a budget in the old price,
-  and if it were used again the Fable gauge would read about half of the true
-  figure.
+  weeks (September 2026) with the new spend beside a budget and readings in the
+  old price, and if it were used again the Fable gauge would read about half of
+  the true figure.
 - **Incremental** rescans: per-file offset + size + mtime. If a file shrank
   below its stored offset or its mtime regressed (rsync writes via temp+rename),
   it is re-read from 0 — dedup makes that idempotent.

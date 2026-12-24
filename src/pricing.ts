@@ -39,7 +39,8 @@ export const PRICING: Record<string, ModelPrice> = {
   "claude-fable-5": { input: 10, output: 50 },
   "claude-mythos-5": { input: 10, output: 50 },
   // Fable 5.1 — $10 / $50, cache read $0.25 (0.025x). Pricing page, 2026-12-24.
-  // List price, unlike 5.2 below: Fable 5.1 no longer feeds the Fable gauge.
+  // List price, unlike 5.2 below. No row uses it after 2026-09-22; if one does,
+  // the Fable gauge (`claude-fable%`) reads about half of the true figure.
   "claude-fable-5-1": { input: 10, output: 50, cacheRead: 0.25 },
   // Fable 5.2 — a QUOTA-EQUIVALENT price, not list: the quota meters it at
   // about Fable 5 rates (the 11-16 week, all Fable 5.2, implies a $1,323 weekly
