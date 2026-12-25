@@ -26,17 +26,20 @@
   requestId)` pair. **Policy: latest occurrence wins** (see the deviation note
   below).
 - **Cost** from a static, single-file pricing table (`src/pricing.ts`) keyed to
-  the model ids in the data, with prefix/alias matching, an explicit
+  the model ids in the data, with prefix matching ([the
+  rule](#model-prices-and-new-versions)), an explicit
   **unknown-model bucket** (unpriced tokens are surfaced, never silently $0),
   `<synthetic>` entries skipped, 5m cache writes at 1.25× and 1h at 2× base
   input, cache reads at 0.1× unless the entry sets its own `cacheRead` rate
-  (opus 5.5: $0.20, 0.05×). Fable 5.2 (`claude-fable-5-2`) is priced at a
+  (opus 5.5 and 5.6: $0.20, sonnet 5.5 and 5.6: $0.10, both 0.05×).
+  Fable 5.2 (`claude-fable-5-2`) is priced at a
   **quota-equivalent** Fable 5 rate ($10 / $50), not its list price: the quota
   meters it at about Fable 5 rates, so the Fable gauge's `fableWeeklyBudgetUSD`
   stays in one unit, and dollar views overstate Fable 5.2 against list by about
   2.2× (2.19× on the review's 6,853 rows; the ratio drifts with the cache mix).
   `claude-mythos-5-2` is priced the same for consistency with `claude-mythos-5`;
   no Mythos 5.2 row has been seen, so its metering is unmeasured.
+  Fable 5.1 (`claude-fable-5-1`) has a key of its own at Fable 5's rates.
 - **Incremental** rescans: per-file offset + size + mtime. If a file shrank
   below its stored offset or its mtime regressed (rsync writes via temp+rename),
   it is re-read from 0 — dedup makes that idempotent.
@@ -112,6 +115,50 @@ add provider-aware shared aggregates without double-counting subset counters.
 Pricing is deliberately absent until a versioned Codex price source is added:
 `cost_usd` and `pricing_version` are NULL and unknown raw model ids are retained.
 They are unpriced, not assigned a zero-dollar price.
+
+### Model prices and new versions
+
+A model id gets the price of the longest key in `src/pricing.ts` that it equals
+or that it starts with, up to a `-` or `[`. A release date, `[1m]` or `-fast`
+after the key is ignored, so `claude-opus-5-6-20261220[1m]` uses
+`claude-opus-5-6`. If a further version number (`-` and one or two digits)
+follows the key, the id is a version the table does not list. It does **not**
+get the older model's price: with no `claude-opus-5-7` key, `claude-opus-5-7`
+is unknown even though `claude-opus-5` is listed. The rule is the same for every
+vendor's ids.
+
+**When a new version turns up**, the overview shows a warning above the tabs:
+`⚠ Unknown-model bucket: … unpriced tokens (claude-opus-5-7). These are counted
+at $0 — add pricing to include them.` Model lists mark it `(unpriced)`, and
+`bun run src/main.ts report` prints it under "Unknown-model buckets". The report
+covers Claude models only, and the warning only the provider the overview is
+showing, so a new opencode model is seen with opencode selected there. The tokens of an unknown model are counted in
+full, but every dollar figure that includes it is too low until it has a price:
+sessions, projects, plans, the week and month totals, the Fable gauge and the
+opencode budget. Those figures carry no mark of their own, so the warning on the
+overview is the one to watch for. To add the model:
+
+1. Look the model up on [Anthropic's pricing
+   page](https://platform.claude.com/docs/en/about-claude/pricing), footnotes
+   included. A new Fable version is the exception: the Fable gauge's budget is in
+   Fable 5 dollars, so price it by what the quota charges, as the comment on
+   `claude-fable-5-2` in `src/pricing.ts` does, not at list price.
+2. Add a key to `PRICING` in `src/pricing.ts` with the dashes the id uses. Set
+   `cacheRead` when the page's cache-hit price is not 0.1× the input price.
+3. Raise `PRICE_REV` in `src/metrics.ts`: the new price changes rows already
+   ingested ([why](./otel-grafana.md#the-dashboards-own-metrics)). Change the
+   revision `test/metrics.test.ts` expects too, and run `make test`.
+4. `make restart`. Costs are computed when read, so past rows are re-priced and
+   no re-ingest is needed.
+
+The [weekly gauge](./rate-limits.md) records what had been spent at each
+percentage, in the prices of that moment, so any price change to rows of the
+current week puts its decimal off until the next whole percent is recorded.
+After a cut, the gauge shows a whole percent. After a rise, which is what
+pricing an unknown model is, it shows a decimal that is up to 0.9 too high. To
+avoid both, deploy the change just after a weekly reset. That is not enough for
+a change to a Fable price: the Fable budget is in dollars too and carries over
+from week to week, so check its calibration as well.
 
 ### opencode reader
 

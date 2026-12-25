@@ -1,5 +1,6 @@
 import { expect, test, describe } from "bun:test";
 import { PRICING, priceForModel, costForTokens } from "../src/pricing";
+import { SqliteStore } from "../src/store";
 
 describe("priceForModel", () => {
 
@@ -15,9 +16,6 @@ describe("priceForModel", () => {
   });
 
   test("a key matches only up to a boundary: end of string, `-` or `[`", () => {
-    // `claude-opus-5-50` starts with the `claude-opus-5-5` key, but the next
-    // character is `0`, so it must fall back to `claude-opus-5` ($5 / $25).
-    expect(priceForModel("claude-opus-5-50")).toEqual({ input: 5, output: 25 });
     expect(priceForModel("claude-opus-5-5-20261101")).toEqual(PRICING["claude-opus-5-5"]!);
     // A dated Fable 5 id resolves to Fable 5 — and must keep doing so once a
     // `claude-fable-5-2` key exists.
@@ -44,6 +42,119 @@ describe("priceForModel", () => {
     // Dated base ids still resolve to the base key, not to the 5.2 key.
     expect(priceForModel("claude-fable-5-20261101")).toBe(PRICING["claude-fable-5"]!);
     expect(priceForModel("claude-mythos-5-20261101")).toBe(PRICING["claude-mythos-5"]!);
+  });
+});
+
+describe("a version the table does not list is unknown, not the older model's price", () => {
+  for (const id of [
+    "claude-opus-5-7",
+    "claude-opus-5-50", // starts with the `claude-opus-5-5` key, but `0` is no boundary
+    "claude-opus-5-7[1m]",
+    "claude-opus-5-7-20270101",
+    "claude-opus-5-7-20270101[1m]",
+    "claude-opus-5-7-fast",
+    "claude-opus-5-6-1",
+    "claude-fable-5-3",
+    "claude-sonnet-5-7",
+    "claude-haiku-5-5-1",
+    "gpt-6-astra-2", // the rule is not specific to Claude
+    // Any non-digit ends a version, not only `-` and `[`.
+    "claude-opus-5-7@20261220", // Google Cloud's id form
+    "claude-opus-5-6@20261220", // unknown although `claude-opus-5-6` is listed
+    "claude-opus-5-7:free",
+    "claude-opus-5-7_1",
+    "claude-opus-5-7a",
+    "claude-opus-5-10@20261220",
+  ]) {
+    test(id, () => expect(priceForModel(id)).toBeNull());
+  }
+
+  test("a shorter key does not take over when the longest match is refused", () => {
+    expect(priceForModel("qwen3-8:27b-mlx-bf16-2")).toBeNull();
+  });
+
+  test("its tokens land in the unknown bucket at $0, not under the older model", () => {
+    const store = new SqliteStore(":memory:");
+    store.upsert({
+      dedupKey: "m1:r1",
+      messageId: "m1",
+      requestId: "r1",
+      agentId: null,
+      timestamp: "2026-12-01T10:00:00.000Z",
+      model: "claude-opus-5-7",
+      host: "mini",
+      project: "/p/a",
+      sessionId: "s1",
+      sourceFile: "/p/a/s1.jsonl",
+      input: 100,
+      output: 20,
+      cacheRead: 3,
+      cacheWrite5m: 0,
+      cacheWrite1h: 0,
+    });
+    expect([...store.unknownModelTokens()]).toEqual([["claude-opus-5-7", 123]]);
+    expect(store.modelSplit()).toMatchObject([
+      { model: "claude-opus-5-7", totalTokens: 123, costUSD: 0, priced: false },
+    ]);
+    store.close();
+  });
+});
+
+describe("every id shape and family in use keeps its price", () => {
+  // id -> [input, output, cache read] per 1M tokens.
+  const cases: Record<string, [number, number, number]> = {
+    "claude-fable-5": [10, 50, 1],
+    "claude-fable-5-20261101": [10, 50, 1],
+    "claude-fable-5-1": [10, 50, 1],
+    "claude-fable-5-2": [10, 50, 1],
+    "claude-mythos-5": [10, 50, 1],
+    "claude-haiku-4-5": [1, 5, 0.1],
+    "claude-haiku-4-5-20251001": [1, 5, 0.1],
+    "claude-haiku-5-5": [0.1, 0.5, 0.01],
+    "claude-opus-4-5": [5, 25, 0.5],
+    "claude-opus-4-5-20251101": [5, 25, 0.5],
+    "claude-opus-4-6": [5, 25, 0.5],
+    "claude-opus-4-7": [5, 25, 0.5],
+    "claude-opus-4-8": [5, 25, 0.5],
+    "claude-opus-4-8-fast": [5, 25, 0.5],
+    "claude-opus-5": [5, 25, 0.5],
+    "claude-opus-5[1m]": [5, 25, 0.5],
+    "claude-opus-5-20261220": [5, 25, 0.5],
+    "claude-opus-5-2026-12-20": [5, 25, 0.5],
+    "claude-opus-5-fast": [5, 25, 0.5],
+    "claude-opus-5-latest": [5, 25, 0.5],
+    "claude-opus-5-preview": [5, 25, 0.5],
+    "claude-opus-5-100": [5, 25, 0.5], // three digits are not read as a version
+    "claude-opus-5-5": [4, 20, 0.2],
+    "claude-sonnet-4-20250514": [3, 15, 0.3],
+    "claude-sonnet-4-5-20250929": [3, 15, 0.3],
+    "claude-sonnet-4-6": [3, 15, 0.3],
+    "claude-sonnet-5": [2, 10, 0.2],
+    "claude-sonnet-5-5": [2, 10, 0.1],
+    "gpt-6-astra": [12.5, 50, 1],
+    "gpt-6-astra-2026-09-08": [12.5, 50, 1],
+    "gpt-5-1-codex": [1.75, 14, 0.175],
+    "gpt-5-2-codex": [1.75, 14, 0.175],
+    "gemini-3-pro-preview": [5, 30, 0.5],
+    "antigravity-gemini-3-flash": [0.75, 3.75, 0.075],
+    "glm-4-7-free": [0, 0, 0],
+    "qwen3-6:35b-a3b-mlx-bf16": [0, 0, 0],
+    "qwen3-8:27b-mlx": [0, 0, 0],
+    "qwen3-8:27b-mlx-bf16": [0, 0, 0],
+  };
+  const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite5m: 0, cacheWrite1h: 0 };
+  for (const [id, [input, output, cacheRead]] of Object.entries(cases)) {
+    test(id, () => {
+      expect(priceForModel(id)).not.toBeNull();
+      const m = 1_000_000;
+      expect(costForTokens(id, { ...zero, input: m })).toBeCloseTo(input, 10);
+      expect(costForTokens(id, { ...zero, output: m })).toBeCloseTo(output, 10);
+      expect(costForTokens(id, { ...zero, cacheRead: m })).toBeCloseTo(cacheRead, 10);
+    });
+  }
+
+  test("fable 5.1 has a key of its own", () => {
+    expect(PRICING["claude-fable-5-1"]).toBeDefined();
   });
 });
 
@@ -108,6 +219,23 @@ describe("costForTokens", () => {
       expect(costForTokens(model, { ...empty, cacheRead: m })).toBeCloseTo(0.1, 10);
     }
   });
+
+  // Every column of Anthropic's pricing page (checked 2026-12-24).
+  for (const [base, input, write5m, write1h, read, output] of [
+    ["claude-opus-5-6", 4, 5, 8, 0.2, 20],
+    ["claude-sonnet-5-6", 2, 2.5, 4, 0.1, 10],
+  ] as const) {
+    for (const model of [base, `${base}[1m]`, `${base}-20261220[1m]`, `${base}-fast`]) {
+      test(`${model} is priced as ${base}, not as the 5.0 model`, () => {
+        const m = 1_000_000;
+        expect(costForTokens(model, { ...empty, input: m })).toBeCloseTo(input, 10);
+        expect(costForTokens(model, { ...empty, cacheWrite5m: m })).toBeCloseTo(write5m, 10);
+        expect(costForTokens(model, { ...empty, cacheWrite1h: m })).toBeCloseTo(write1h, 10);
+        expect(costForTokens(model, { ...empty, cacheRead: m })).toBeCloseTo(read, 10);
+        expect(costForTokens(model, { ...empty, output: m })).toBeCloseTo(output, 10);
+      });
+    }
+  }
 
   test("gpt-6-astra bills uncached input at the $12.50 cache-write rate", () => {
     // A real opencode message (2026-09-08): opencode's `cost` is 0.3810925,

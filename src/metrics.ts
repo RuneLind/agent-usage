@@ -203,7 +203,7 @@ function labelSet(pairs: Array<[string, string]>): string {
 // Prometheus reads as a counter reset and counts as new spend; a rise counts the
 // whole re-pricing delta as one scrape's spend. Bump this on any price change
 // that touches existing rows, either way; the old series then goes stale.
-export const PRICE_REV = "2";
+export const PRICE_REV = "3";
 
 /**
  * Render the store's `(project, model, host)` rollup — plus optional rate-limit
