@@ -48,7 +48,7 @@ describe("renderMetrics token/cost counters", () => {
     expect(cost).toHaveLength(1);
     expect(cost[0]![1]).toBe(1.23);
     // A price cut must open a new series, not read as a counter reset.
-    expect(cost[0]![0]).toContain('price_rev="3"');
+    expect(cost[0]![0]).toContain('price_rev="4"');
   });
 
   test("summed token series equal the summed row token fields (the invariant)", () => {

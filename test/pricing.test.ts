@@ -105,7 +105,9 @@ describe("every id shape and family in use keeps its price", () => {
   const cases: Record<string, [number, number, number]> = {
     "claude-fable-5": [10, 50, 1],
     "claude-fable-5-20261101": [10, 50, 1],
-    "claude-fable-5-1": [10, 50, 1],
+    "claude-fable-5-1": [10, 50, 0.25],
+    "claude-fable-5-1-20260901": [10, 50, 0.25],
+    "claude-fable-5-1[1m]": [10, 50, 0.25],
     "claude-fable-5-2": [10, 50, 1],
     "claude-mythos-5": [10, 50, 1],
     "claude-haiku-4-5": [1, 5, 0.1],
