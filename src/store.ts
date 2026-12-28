@@ -8761,26 +8761,25 @@ export class SqliteStore
    * host with no opencode rows a switch offered there would be one click to an all-zero dashboard that survives a reload with no
    * explanation.
    *
-   * ONE `EXISTS` PROBE PER KNOWN PROVIDER rather than `SELECT DISTINCT provider`,
-   * measured on the live corpus (341,598 rows, warm): a probe for a provider that
-   * IS present stops at the first match in **0.4 ms**, one for a provider that is
-   * NOT present is a covering-index scan at **8.1 ms**, and `DISTINCT` is
-   * **10.4 ms** every time (it scans the same index and then builds a temp
-   * B-tree). So the host that has both pays 0.8 ms and the host that has one pays
-   * 8.5 ms, against 10.4 ms for either. The loop is bounded by the closed
-   * vocabulary.
+   * ONE PROBE PER KNOWN PROVIDER, NEWEST ROW FIRST, off `idx_messages_timestamp`.
+   * Measured on a synthetic 450,000-row table (2026-12-28): a corpus with recent
+   * rows answers in ~1 µs, one with none costs a covering scan of ~16 ms. The
+   * order is what makes that true of the work subscription, whose rows all sit at
+   * the new end: the same probe unordered took ~16 ms for it too.
    */
   providersPresent(): string[] {
     const probe = this.db.query(
-      "SELECT EXISTS(SELECT 1 FROM messages WHERE corpus = ?) AS e",
+      "SELECT 1 FROM messages WHERE corpus = ? ORDER BY timestamp DESC LIMIT 1",
     );
-    return PROVIDERS.filter((p) => (probe.get(p) as { e: number }).e === 1);
+    return PROVIDERS.filter((p) => probe.get(p) !== null);
   }
 
   /**
    * The oldest row's timestamp, or null on an empty table — `MIN` straight off
-   * `idx_messages_timestamp`, measured at **~15 µs**, so callers need not cache
-   * it.
+   * `idx_messages_timestamp`. It walks up from the oldest row to this corpus's
+   * first one: a few µs for the personal subscription, ~16 ms on a synthetic
+   * 450,000-row table for the work one, which began at the new end (2026-12-28).
+   * `/api/limits` asks once per request.
    *
    * It is the boundary before which this corpus has NOTHING TO SAY, which is a
    * different claim from "nothing happened" and is why `limits.ts` clamps

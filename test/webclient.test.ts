@@ -1258,17 +1258,21 @@ describe("the client's entry seam", () => {
     /** Holds a response back; a rejected promise makes that request fail. */
     let gate: (u: URL, method: string) => Promise<void> | undefined;
     let asked: string[] = [];
+    /** What the personal payload suggests about a counter reset, when a test sets it. */
+    let reset: unknown = null;
     let outerFetch: typeof globalThis.fetch;
 
     const limitsOf = (p: string) => {
       const now = Math.floor(Date.now() / 1000);
       const w = {
         usedPercentage: PCT[p], usedPercentageFine: null, resetsAt: now + DAY,
-        resetsInSeconds: DAY, windowStartSec: now - 6 * DAY, estimate: null, pace: null,
+        resetsInSeconds: DAY, windowStartSec: now - 6 * DAY, pace: null,
+        estimate: { costBudgetUSD: 10, costRemainingUSD: 5, tokenBudget: 100, tokenRemaining: 50 },
       };
       return {
         ...(API["/api/limits"] as object),
-        codex: null, codexFiveHour: null, quietHours: [], opencodeBudget: null, weeklyReset: null,
+        codex: null, codexFiveHour: null, quietHours: [], opencodeBudget: null,
+        weeklyReset: p === "claude" ? reset : null,
         snapshot: {
           host: "macpro", capturedAt: new Date().toISOString(), ageSeconds: 1, stale: false,
           modelId: "m", modelDisplay: "M", fiveHourReported: true, fiveHour: w, sevenDay: w,
@@ -1294,7 +1298,8 @@ describe("the client's entry seam", () => {
         return { ...(API["/api/summary"] as object), providersPresent: present };
       if (u.pathname === "/api/limits") return limitsOf(u.searchParams.get("provider") ?? "claude");
       // The two POSTs answer the personal payload, as the server does.
-      if (u.pathname === "/api/limits/calibrate") return limitsOf("claude");
+      if (u.pathname === "/api/limits/calibrate" || u.pathname === "/api/limits/reset")
+        return limitsOf("claude");
       if (u.pathname === "/api/recent-series") return seriesFor(u);
       return API[u.pathname];
     };
@@ -1331,6 +1336,7 @@ describe("the client's entry seam", () => {
       present = ["claude", "claude-work"];
       gate = () => undefined;
       asked = [];
+      reset = null;
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         const u = new URL(String(input), "http://localhost:8787/");
         asked.push(u.pathname + u.search);
@@ -1361,6 +1367,110 @@ describe("the client's entry seam", () => {
       input.dispatchEvent(new Event("input"));
       click(document.querySelector(".cal-save")!);
     }
+
+    const metric = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>("#hwindow button")].find((b) => b.textContent === label)!;
+    /** Repaint from what the page holds, so a payload stored but not drawn shows. */
+    async function repaint(): Promise<void> {
+      metric("Tokens").click();
+      await pause();
+      metric("Cost").click();
+      await pause();
+    }
+    const expectWork = (points: number) => {
+      expect(heading()).toBe("Usage limits · Claude work");
+      expect(weeklyCard().textContent).toContain("77%");
+      expect(curvePoints()).toBe(points);
+    };
+
+    test("each view asks for, and draws, its own percentages and curves", async () => {
+      expect(weeklyCard().textContent).toContain("22%");
+      const mine = curvePoints();
+      asked = [];
+      await showWork();
+      expect(weeklyCard().textContent).toContain("77%");
+      expect(curvePoints()).toBeGreaterThan(mine);
+      expect(asked).toContain("/api/limits?provider=claude-work");
+      expect(asked).toContain("/api/recent-series?window=weekly&bucket=60&provider=claude-work");
+      const five = asked.filter((u) => /window=(fivehour|300)&/.test(u));
+      expect(five).toHaveLength(1);
+      expect(five[0]).toEndWith("provider=claude-work");
+      // The by-model chart carries this subscription's own weekly share.
+      expect(document.querySelector(".layout")!.textContent).toContain("share of the weekly budget");
+      const history = [...document.querySelectorAll("details.panel")].map((d) => d.textContent).join();
+      expect(history).toContain("calibrate the personal subscription");
+    });
+
+    test("the switch keeps this host's views while the next one loads", async () => {
+      const slow = deferred();
+      gate = (u) => (u.pathname === "/api/summary" ? slow.promise : undefined);
+      viewButton("Claude work")!.click();
+      await pause();
+      // A rotation repaints the bar from what is held, which has no summary now.
+      const dom = (window as unknown as { happyDOM: { setViewport(v: { width: number }): void } }).happyDOM;
+      const width = window.innerWidth;
+      try {
+        dom.setViewport({ width: 500 });
+        dom.setViewport({ width });
+        const labels = [...document.querySelectorAll("#hwindow .provider-seg button")].map((b) => b.textContent);
+        expect(labels).toEqual(["Claude Code", "Claude work"]);
+      } finally {
+        dom.setViewport({ width });
+        slow.resolve();
+      }
+      await settle(() => heading() === "Usage limits · Claude work");
+    });
+
+    /** Hold a submit at its POST, or at the personal curve it refetches after it. */
+    const holdSubmit = (held: "post" | "curve", until: Promise<void>) => {
+      gate = (u, method) =>
+        (held === "post" ? method === "POST" : u.search === "?window=weekly&bucket=60&provider=claude")
+          ? until
+          : undefined;
+    };
+
+    test("a calibration that lands on the work view does not replace its figures", async () => {
+      for (const held of ["post", "curve"] as const) {
+        const slow = deferred();
+        holdSubmit(held, slow.promise);
+        saveCalibration();
+        await pause();
+        await showWork();
+        const points = curvePoints();
+        slow.resolve();
+        await pause();
+        await repaint();
+        expectWork(points);
+        gate = () => undefined;
+        await showPersonal();
+      }
+    });
+
+    test("a declared reset that lands on the work view does not replace its figures", async () => {
+      const at = new Date(Date.now() - 3_600_000).toISOString();
+      reset = { declared: null, suggested: { at, seenAt: at, fromPct: 60, toPct: 22 } };
+      tickFns.get(60_000)!();
+      const mark = () =>
+        [...document.querySelectorAll<HTMLElement>(".reset-note button")].find(
+          (b) => b.textContent === "Mark reset",
+        );
+      await settle(() => mark() !== undefined);
+      for (const held of ["post", "curve"] as const) {
+        const slow = deferred();
+        holdSubmit(held, slow.promise);
+        mark()!.click();
+        await pause();
+        await showWork();
+        const points = curvePoints();
+        slow.resolve();
+        await pause();
+        await repaint();
+        expectWork(points);
+        gate = () => undefined;
+        await showPersonal();
+        expect(points).toBeGreaterThan(curvePoints());
+      }
+    });
 
     test("a batch issued for a view that fell back is dropped when it lands", async () => {
       await showWork();
@@ -1400,8 +1510,6 @@ describe("the client's entry seam", () => {
         logged.mockRestore();
       }
       gate = () => undefined;
-      const metric = (label: string) =>
-        [...document.querySelectorAll<HTMLElement>("#hwindow button")].find((b) => b.textContent === label)!;
       metric("Tokens").click();
       await settle(() => heading() === "Usage limits");
       expect(heading()).toBe("Usage limits");

@@ -682,8 +682,8 @@ export function windowHourly(
  * daily habit, window five days in, seeded from an idle hour: landing 20.5 with
  * the clamp against 16.3 without it, on identical rows.
  *
- * `MIN(timestamp)` is ~15 µs off the index (see `firstMessageIso`), so this is
- * asked per call rather than cached — it can only ever move EARLIER, when an
+ * Asked per call rather than cached (`firstMessageIso` has the cost, which is
+ * milliseconds for the work subscription) — it can only ever move EARLIER, when an
  * older transcript is ingested, and a cached copy would then be wrong in the
  * direction that suppresses history.
  */
