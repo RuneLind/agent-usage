@@ -1525,150 +1525,26 @@ describe("the client's entry seam", () => {
       expect(weeklyCard().textContent).not.toContain("77%");
     });
 
-    // THE FALLBACK, ONE CASE PER WAY IT CAN GO: the tick refutes the view on
-    // screen, and the personal batch that replaces it is held. From that moment
-    // the page is the personal one, whatever happens next.
-    describe("a view the host stops offering while it is on screen", () => {
-      let batch: ReturnType<typeof deferred>;
-      let logged: ReturnType<typeof spyOn>;
-      const stored = new Map<string, string>();
-      let blocked: PropertyDescriptor;
-      const page = () => document.getElementById("app")!.textContent!;
-
-      beforeEach(async () => {
-        logged = spyOn(console, "error").mockImplementation(() => {});
-        // This block's storage throws; a working one shows what is remembered.
-        blocked = Object.getOwnPropertyDescriptor(globalThis, "localStorage")!;
-        Object.defineProperty(globalThis, "localStorage", {
-          configurable: true,
-          value: {
-            getItem: (k: string) => stored.get(k) ?? null,
-            setItem: (k: string, v: string) => stored.set(k, v),
-          },
-        });
-        await showWork();
-        present = ["claude"];
-        batch = deferred();
-        let held = false;
-        gate = (u) => {
-          if (held || u.pathname !== "/api/limits" || !u.search.endsWith("=claude")) return undefined;
-          held = true;
-          return batch.promise;
-        };
-        tickFns.get(60_000)!();
-        await settle(() => held);
-        await pause();
-      });
-      afterEach(async () => {
-        batch.resolve();
-        gate = () => undefined;
-        if (location.hash) location.hash = "";
-        await settle(() => heading() === "Usage limits");
-        logged.mockRestore();
-        Object.defineProperty(globalThis, "localStorage", blocked);
-      });
-      const expectPersonal = () => {
-        expect(heading()).toBe("Usage limits");
-        expect(weeklyCard().textContent).toContain("22%");
-      };
-
-      test("leaves the screen at once, with no control that names it", () => {
-        expect(page()).toContain("Claude work has no data on this host now");
-        expect(document.querySelector(".limits-panel") === null).toBe(true);
-        expect(document.querySelector("#hwindow button") === null).toBe(true);
-        expect(stored.get("overviewProvider")).toBe("claude");
-      });
-
-      test("a live poll meanwhile paints nothing under the old name", async () => {
-        tickFns.get(10_000)!();
-        await pause();
-        expect(document.querySelector(".live-panel") === null).toBe(true);
-      });
-
-      test("the personal view follows when its batch lands", async () => {
-        batch.resolve();
-        await settle(() => heading() !== undefined);
-        expectPersonal();
-      });
-
-      test("a batch that fails is retried once, and lands", async () => {
-        batch.reject(new Error("down"));
-        await settle(() => heading() !== undefined);
-        expectPersonal();
-      });
-
-      test("a server that stays down is named, and the next tick recovers", async () => {
-        gate = () => Promise.reject(new Error("down"));
-        batch.reject(new Error("down"));
-        await settle(() => page().includes("Error"));
-        expect(page()).toContain("Error: Error: down");
-        gate = () => undefined;
-        tickFns.get(60_000)!();
-        await settle(() => heading() !== undefined);
-        expectPersonal();
-      });
-
-      test("a newer tick owns the page, and the older failure does nothing", async () => {
-        const newer = deferred();
-        gate = (u) => (u.pathname === "/api/recent" ? newer.promise : undefined);
-        tickFns.get(60_000)!();
-        await pause();
-        asked = [];
-        batch.reject(new Error("down"));
-        await pause();
-        expect(asked).toEqual([]);
-        newer.resolve();
-        await settle(() => heading() !== undefined);
-        expectPersonal();
-      });
-
-      test("a project page opened meanwhile stays personal, whatever the batch does", async () => {
-        location.hash = `#/project/${encodeURIComponent(PROJECT)}`;
-        await settle(() => document.querySelector(".tabs button, .seg button") !== null);
-        await pause();
-        const shown = page();
-        asked = [];
-        batch.reject(new Error("down"));
-        await pause();
-        expect(page()).toBe(shown);
-        expect(asked).toEqual([]); // not rebuilt either
-        // A new window there, then back: every request is personal, and the
-        // overview's panels are asked for at the window its bar shows.
-        const windowButton = (label: string) =>
-          [...document.querySelectorAll<HTMLElement>("#hwindow button")].find((b) => b.textContent === label)!;
-        windowButton("24h").click();
-        await pause();
-        location.hash = "";
-        await settle(() => heading() !== undefined);
-        expectPersonal();
-        expect(asked.some((u) => u.startsWith("/api/recent-series?window=1440&"))).toBe(true);
-        expect(asked.filter((u) => u.includes("claude-work"))).toEqual([]);
-        windowButton("7d").click();
-        await pause();
-      });
-    });
-
-    test("a view refuted while another page is open leaves that page alone", async () => {
+    test("a fallback whose own fetch fails leaves no work figure to repaint", async () => {
       await showWork();
       present = ["claude"];
-      const slow = deferred();
-      gate = (u) => (u.pathname === "/api/recent" ? slow.promise : undefined);
-      tickFns.get(60_000)!();
-      await pause();
-      location.hash = "#/plans";
-      await settle(() => document.querySelector(".layout") === null);
-      await pause();
-      const shown = document.getElementById("app")!.textContent;
-      // The personal batch that follows is held, or its render would hide a slip.
-      const next = deferred();
-      gate = (u) => (u.pathname === "/api/recent" ? next.promise : undefined);
-      slow.resolve();
-      await pause();
-      expect(document.getElementById("app")!.textContent).toBe(shown);
+      // The tick's work batch lands and refutes the view; the personal batch it
+      // starts instead fails.
+      gate = (u) =>
+        u.pathname === "/api/limits" && u.searchParams.get("provider") === "claude"
+          ? Promise.reject(new Error("down"))
+          : undefined;
+      const logged = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        tickFns.get(60_000)!();
+        await settle(() => logged.mock.calls.length > 0);
+      } finally {
+        logged.mockRestore();
+      }
       gate = () => undefined;
-      next.resolve();
-      location.hash = "";
-      await settle(() => heading() !== undefined);
+      await repaint();
+      expect(heading()).toBe("Usage limits");
+      expect(weeklyCard().textContent).toContain("22%");
     });
 
     test("a switch to a view the host no longer has goes back when it cannot load", async () => {

@@ -4486,7 +4486,8 @@ function addExpandToggle(
 /**
  * The twelve payloads the overview renders from, dropped together AND HANDED
  * BACK, with the limit cards' two curves held beside them. Spelled once because
- * two callers need exactly this list and a list of exceptions is a list to get wrong later — see `setOverviewProvider`, which
+ * two callers need exactly this list and a list of exceptions is a list to get
+ * wrong later — see `setOverviewProvider`, which
  * puts the return value back when a flip fails, and `fallBackIfProviderAbsent`,
  * which drops the corpus it just refuted and ignores it. `renderRoute`'s guard
  * is a disjunction over the same twelve, so dropping them is what makes the
@@ -4576,12 +4577,6 @@ function restoreOverviewPayloads(held: ReturnType<typeof clearOverviewPayloads>)
  * The stored preference against the corpora the machine actually holds: `true`
  * when the preference was refuted and has just been put back to `claude`.
  *
- * THE PREFERENCE, THE HELD PAYLOADS AND THE SCREEN MOVE TOGETHER, and nothing
- * puts them back. A page left under the old view's name while the preference
- * had moved swallowed the click away from it and took the personal live panel;
- * one restored after a failure came back under a project page or a window the
- * reader had since chosen.
- *
  * ABSENT `providersPresent` CHANGES NOTHING — an older server does not answer
  * the question, and treating silence as absence would drop the switch on every
  * host that has both (see `Summary.providersPresent`).
@@ -4589,27 +4584,14 @@ function restoreOverviewPayloads(held: ReturnType<typeof clearOverviewPayloads>)
 function fallBackIfProviderAbsent(present: string[] | undefined): boolean {
   if (!present || overviewProvider === DEFAULT_PROVIDER) return false;
   if (present.includes(overviewProvider)) return false;
-  const gone = PROVIDER_LABELS[overviewProvider];
   overviewProvider = DEFAULT_PROVIDER;
   writePref(OVERVIEW_PROVIDER_KEY, DEFAULT_PROVIDER);
-  // `renderDetail` reads the held project list, which would be drawn under the
-  // provider that replaced it.
+  // What the refuted corpus left behind goes with it: `renderDetail` reads the
+  // held project list, and any repaint would draw a work percentage under the
+  // personal heading if the refetch that follows a fallback fails.
   clearOverviewPayloads();
-  // Only the overview's own page: a project page is already the personal one.
-  if (document.querySelector(".layout")) {
-    fallbackNotice = el(
-      "div",
-      { class: "muted" },
-      `${gone} has no data on this host now. Loading ${PROVIDER_LABELS[DEFAULT_PROVIDER]}…`,
-    );
-    setWindowBar(null);
-    app.replaceChildren(fallbackNotice);
-  }
   return true;
 }
-
-/** What stands in for the overview between a fallback and the batch after it. */
-let fallbackNotice: HTMLElement | null = null;
 
 /**
  * The same question for a route that loads no summary of its own — the project
@@ -9229,9 +9211,6 @@ async function refreshOverview(): Promise<void> {
     // Keep showing the last good data; a transient poll failure shouldn't
     // blank the dashboard. It'll retry on the next tick.
     console.error("overview refresh failed", err);
-    // Unless this tick's fallback took that data down: then the route render
-    // tries once more, and says so if it fails too.
-    if (token === overviewReq && fallbackNotice?.isConnected) void renderRoute();
     return;
   } finally {
     setRefreshing(false);
