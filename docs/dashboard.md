@@ -1257,10 +1257,12 @@ hiding the control on a host that does have two corpora is the worse failure.
 quota, so the Usage limits panel (headed `Usage limits · Claude work`) draws real
 5-hour and weekly cards, with that subscription's own percentages, reset
 instants, spend and pace, and "Since reset" starts at its own weekly reset.
-Four things belong to the personal subscription and are left out: the Fable
+Three things belong to the personal subscription and are left out: the Fable
 budget and its calibration (the slot shows measured spend with no gauge), the
-"Mark reset" control, the Codex cards, and Live sessions, whose rows carry no
-account yet. Plans, the pipeline ledger, a session's drill-down and search
+"Mark reset" control, and the Codex cards. Live sessions (headed `Live sessions ·
+Claude work`) lists that subscription's running sessions only, as the personal
+view lists only its own; see [the work
+profile's wiring](./live-hooks.md#a-second-profile-the-work-subscription). Plans, the pipeline ledger, a session's drill-down and search
 always count both subscriptions, whichever view is on.
 
 **A host can hide a corpus it holds.** `config.hiddenProviders` (for example
@@ -1283,8 +1285,7 @@ two spellings of every one of them. An unknown stored value falls back to
 **Three surfaces read differently under opencode, and only three:**
 
 - **Live sessions is suppressed** — absent, not empty. The heartbeat registry and
-  hook capture behind `/api/live` are Claude Code's own instrumentation and
-  record no provider, so left in place the panel would show *Claude* sessions
+  hook capture behind `/api/live` are Claude Code's own instrumentation, so left in place the panel would show *Claude* sessions
   live on a page whose every other number is about a different corpus. The
   layout already knows this shape: it is what the overview looks like on a
   machine where every session has gone stale.

@@ -41,6 +41,7 @@
 // inlined `node:path` into `/app.js` behind five string helpers. Same
 // definitions either way — `heartbeat.ts` re-exports them.
 import { num, parseIdentity, sanitizeOneLine, SESSION_ID_RE, str } from "./hbshared";
+import { isClaudeAccount, type ClaudeAccount } from "./providers";
 
 /**
  * Hard body cap for `POST /api/event`, enforced on `Content-Length` BEFORE the
@@ -274,6 +275,8 @@ export interface HookEvent {
    * session (see the file header); never a staleness or eviction clock.
    */
   capturedAtMs: number | null;
+  /** The subscription the sender names, or null for an unlabelled sender. */
+  account: ClaudeAccount | null;
 }
 
 /**
@@ -336,6 +339,7 @@ export function parseHookEvent(raw: unknown): HookEvent | null {
     // watermark far in the future would silently discard the rest of that
     // session's events for as long as the record lived.
     capturedAtMs: num(o.capturedAt, 0, 4e12),
+    account: isClaudeAccount(o.account) ? o.account : null,
   };
 }
 
@@ -375,6 +379,7 @@ export function makeReaperEvent(
     entrypoint: null,
     pid: null,
     capturedAtMs,
+    account: null,
   };
 }
 

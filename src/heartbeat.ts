@@ -66,6 +66,7 @@ import { HEADLESS_ENTRYPOINT, TOOL_SUMMARY_MAX_CHARS, type HookEvent } from "./e
 // The agent-id vocabulary, from the scanner that defines it — the same import
 // `livestate.ts` makes, and cycle-free: `parse.ts` imports only `project.ts`.
 import { AGENT_ID_RE } from "./parse";
+import { isClaudeAccount, type ClaudeAccount } from "./providers";
 import {
   goneAtMs,
   IDLE_FOLD_MS,
@@ -281,6 +282,8 @@ export interface Heartbeat {
    * It is what the panel's attach link opens.
    */
   zmxSession: string | null;
+  /** The subscription the sender names, or null for an unlabelled sender. */
+  account: ClaudeAccount | null;
   /** Sender's clock at capture. DIAGNOSTIC ONLY — see the file header. */
   capturedAt: string | null;
 }
@@ -353,6 +356,12 @@ export interface HeartbeatRecord {
   eventTitle: string | null;
   /** `model` from an interactive `SessionStart`, when it carried one. */
   eventModel: string | null;
+  /**
+   * The subscription this session runs on; null means no sender has named one,
+   * which reads as personal. An unlabelled signal never clears a label, so one
+   * capture line wired without it cannot move a work session to the other view.
+   */
+  account: ClaudeAccount | null;
   /** Server receive time of the FIRST signal of any kind for this key. */
   firstSeenMs: number;
   /**
@@ -741,6 +750,7 @@ export function parseHeartbeat(raw: unknown): Heartbeat | null {
     // outright, because a cut zmx name is some OTHER session's name (see
     // `ZMX_SESSION_RE`).
     zmxSession: parseZmxSession(o.zmxSession),
+    account: isClaudeAccount(o.account) ? o.account : null,
     capturedAt: str(o.capturedAt, 40),
   };
 }
@@ -986,6 +996,7 @@ export class HeartbeatStore {
         prev.sessionId = hb.sessionId;
       }
       prev.latest = hb;
+      if (hb.account) prev.account = hb.account;
       prev.receivedAtMs = nowMs;
       prev.rawHost = hb.host;
       prev.hostVia = resolved.via;
@@ -1047,6 +1058,7 @@ export class HeartbeatStore {
       eventCwd: null,
       eventTitle: null,
       eventModel: null,
+      account: hb.account,
       firstSeenMs: nowMs,
       derived: null,
     });
@@ -1113,6 +1125,7 @@ export class HeartbeatStore {
       if (ev.cwd) prev.eventCwd = ev.cwd;
       if (ev.sessionTitle) prev.eventTitle = ev.sessionTitle;
       if (ev.model) prev.eventModel = ev.model;
+      if (ev.account) prev.account = ev.account;
       if (ev.event !== "SessionStart") prev.renderable = true;
       this.map.set(key, prev);
       this.dirty = true;
@@ -1138,6 +1151,7 @@ export class HeartbeatStore {
       eventCwd: ev.cwd,
       eventTitle: ev.sessionTitle,
       eventModel: ev.model,
+      account: ev.account,
       firstSeenMs: nowMs,
       derived: null,
     };
@@ -1474,6 +1488,7 @@ export class HeartbeatStore {
           eventCwd: str(rec.eventCwd, 512),
           eventTitle: str(rec.eventTitle, 200),
           eventModel: str(rec.eventModel, 128),
+          account: isClaudeAccount(rec.account) ? rec.account : null,
           firstSeenMs,
           // Restored, not reset: without this a deploy would put every live
           // session back to square one — no last counters to compare the next

@@ -207,7 +207,7 @@ describe("the done-hint against TOLD state (live-agents v2, PR 6)", () => {
     event: event as HookEvent["event"],
     source: null, reason: null, toolName: null, toolSummary: null, toolUseId: null,
     agentId: null, agentType: null, agentTranscriptPath: null, sessionTitle: null, model: null,
-    cwd: "/tmp", entrypoint: "cli", pid: 1, capturedAtMs,
+    cwd: "/tmp", entrypoint: "cli", pid: 1, capturedAtMs, account: null,
   });
 
   test("a six-minute told turn fires exactly ONE done-hint, however often it is re-folded", () => {

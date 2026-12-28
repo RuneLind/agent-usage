@@ -475,7 +475,9 @@ printf '%s' "$input" | CLAUDE_USAGE_RATELIMITS_DIR="$HOME/.claude-work/projects/
 ```
 
 It must not share, copy or call the personal status line: that one writes to the
-personal folder, and the personal limit cards would show the work account.
+personal folder, and the personal limit cards would show the work account. Its live
+sessions are wired the same way; see [A second
+profile](./live-hooks.md#a-second-profile-the-work-subscription).
 
 **A third push job carries the opencode database** —
 `deploy/com.rune.agent-usage-push-opencode.plist`, installed the same way on the

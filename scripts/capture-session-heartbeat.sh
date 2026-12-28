@@ -23,6 +23,9 @@
 # for the machine (localhost on the dashboard host, the mini's Tailscale IP from
 # the Mac Pro).
 #
+# `CLAUDE_USAGE_ACCOUNT=work` on that line files the session under the work
+# subscription. Unset means personal. See docs/live-hooks.md.
+#
 # DELIVERY IS BEST-EFFORT AND THAT IS THE DESIGN. A failed POST is dropped on the
 # floor — no retry, no spool file, no fallback. A heartbeat is only meaningful for
 # the ~10 seconds until the next one, so a queued one has nothing to say by the
@@ -91,6 +94,7 @@ fi
 # fallback. sessionDurationMs is wall clock and advances on every render even
 # when idle, so it is an age, never a work signal — the server treats it as such.
 body="$(printf '%s' "$input" | jq -c --arg host "$HOST" --arg zmx "${ZMX_SESSION:-}" \
+  --arg account "${CLAUDE_USAGE_ACCOUNT:-}" \
   --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" '
   def n: if type == "number" then . else null end;
   {
@@ -127,7 +131,9 @@ body="$(printf '%s' "$input" | jq -c --arg host "$HOST" --arg zmx "${ZMX_SESSION
   # attach link, it costs the row: cost, context and state all stop arriving and
   # the session vanishes from the panel. Dropped rather than truncated, for the
   # reason the server drops it — a cut zmx name names some other session.
-  + (if $zmx == "" or ($zmx | length) > 64 then {} else { zmxSession: $zmx } end)' 2>/dev/null || true)"
+  + (if $zmx == "" or ($zmx | length) > 64 then {} else { zmxSession: $zmx } end)
+  # Omitted when unset, and capped so a stray value cannot cost the whole beat.
+  + (if $account == "" then {} else { account: $account[0:16] } end)' 2>/dev/null || true)"
 [ -n "$body" ] || exit 0
 
 # --max-time 1: the caller has already backgrounded us, but a hung connection

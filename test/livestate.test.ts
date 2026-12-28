@@ -47,6 +47,7 @@ function hb(over: Partial<Heartbeat> = {}): Heartbeat {
     sessionDurationMs: 60_000,
     sessionName: "a session",
     zmxSession: null,
+    account: null,
     capturedAt: new Date(T0).toISOString(),
     ...over,
   };

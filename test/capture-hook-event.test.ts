@@ -232,6 +232,17 @@ describe("the payload it builds", () => {
     expect(JSON.stringify(body).length).toBeLessThan(600);
   });
 
+  test("carries the subscription the wiring names, and omits it when there is none", async () => {
+    expect((await capture(GOOD, { CLAUDE_USAGE_ACCOUNT: "work" }))!.account).toBe("work");
+    expect("account" in (await capture(GOOD))!).toBe(false);
+    // Kept by the byte guard's last round, which drops every free-text field.
+    const big = await capture(JSON.stringify(stuffed("SessionStart", "𝄞")), {
+      CLAUDE_USAGE_ACCOUNT: "work",
+    });
+    expect(big!.account).toBe("work");
+    expect(new TextEncoder().encode(JSON.stringify(big)).length).toBeLessThan(4096);
+  });
+
   test("a tool event carries ONE scalar out of tool_input, as the tool tail", async () => {
     // PR 8's tool tail: `Bash: bun test` on the row. It is the one thing taken
     // out of `tool_input`, and it is a SCALAR — the object itself (a whole file

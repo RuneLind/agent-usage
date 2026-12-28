@@ -556,6 +556,7 @@ describe("HeartbeatStore.upsertFromEvent", () => {
     entrypoint: "cli",
     pid: 4242,
     capturedAtMs: 1_000,
+    account: null,
     ...over,
   });
 
@@ -641,7 +642,7 @@ describe("HeartbeatStore eviction bounds", () => {
     sessionId: GOOD.sessionId,
     source: null, reason: null, toolName: null, toolSummary: null, toolUseId: null,
     agentId: null, agentType: null, agentTranscriptPath: null, sessionTitle: null, model: null,
-    cwd: "/tmp", entrypoint: "cli", pid: 1, capturedAtMs: 0,
+    cwd: "/tmp", entrypoint: "cli", pid: 1, capturedAtMs: 0, account: null,
     ...over,
   });
 
@@ -809,7 +810,7 @@ describe("the capacity invariant", () => {
     source: null, reason: null, toolName: null, toolSummary: null, toolUseId: null,
     agentId: null, agentType: null, agentTranscriptPath: null,
     sessionTitle: null, model: null,
-    cwd: "/tmp", entrypoint: "cli", pid: 1, capturedAtMs: 0,
+    cwd: "/tmp", entrypoint: "cli", pid: 1, capturedAtMs: 0, account: null,
   });
 
   test("a new key is NEVER refused while a tombstone or a ghost holds a slot", () => {
@@ -864,7 +865,7 @@ describe("the mirror, in both directions", () => {
     host: "example-laptop", sessionId: GOOD.sessionId, event: "Stop",
     source: null, reason: null, toolName: null, toolSummary: null, toolUseId: null,
     agentId: null, agentType: null, agentTranscriptPath: null, sessionTitle: "named session", model: null,
-    cwd: "/Users/rune/src/thing", entrypoint: "cli", pid: 1, capturedAtMs: 0,
+    cwd: "/Users/rune/src/thing", entrypoint: "cli", pid: 1, capturedAtMs: 0, account: null,
     ...over,
   });
 

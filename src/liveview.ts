@@ -43,6 +43,7 @@ import {
 // The one width question this module asks, and it asks it in the CLICK HANDLER
 // rather than at render time — see `liveRow`'s twisty branch. It comes from
 // `webshared.ts` and not from `webclient.ts` because of the one-way rule above.
+import { DEFAULT_PROVIDER, type Provider } from "./providers";
 import { phoneViewport } from "./webshared";
 // TYPE ONLY, and the rule is structural rather than stylistic: `plans.ts` is the
 // browser-safe half of the plan join (its fs half lives in `plandir.ts`
@@ -449,6 +450,11 @@ export interface LiveSaid {
 // from every machine, ~10s apart, and says what is running RIGHT NOW.
 export interface LiveSession {
   sessionId: string;
+  /**
+   * The view of the provider switch this row belongs to (`claude` or
+   * `claude-work`). Absent from an older server, which reads as `claude`.
+   */
+  corpus?: string;
   /** Normalized project path from the session's own rows, or a cwd basename. */
   project: string | null;
   /** The project is the provisional cwd fallback (no ingested rows yet). */
@@ -3677,6 +3683,22 @@ export function liveRow(
 }
 
 /**
+ * The payload as one view of the provider switch draws it: only that view's
+ * rows. A host whose rows all belong to another view is left out, because the
+ * empty group says "no live sessions" about the machine. A host the server sent
+ * empty stays: its reaper report is about the machine, not a subscription.
+ */
+export function liveForView(l: Live, view: Provider): Live {
+  return {
+    ...l,
+    hosts: l.hosts.flatMap((h) => {
+      const sessions = h.sessions.filter((s) => (s.corpus ?? DEFAULT_PROVIDER) === view);
+      return h.sessions.length && !sessions.length ? [] : [{ ...h, sessions }];
+    }),
+  };
+}
+
+/**
  * The LIVE panel: one block per beating session, grouped by host, hidden when
  * nothing is beating.
  *
@@ -3701,11 +3723,15 @@ export function renderLivePanel(
   l: Live | null,
   lim: Limits | null,
   narrow = false,
+  view: Provider = DEFAULT_PROVIDER,
 ): HTMLElement | null {
   // Pruning happens HERE, above the guard, and against the whole payload: the
   // guard below is the normal overnight outcome, so anything pruned inside the
   // per-host loop is pruned only on the nights it doesn't matter.
+  // It also runs before the view filter, so switching views keeps what the
+  // reader had opened in the other one.
   if (l) pruneLiveExpansion(l);
+  l = l && liveForView(l, view);
   // Still gated on a session existing SOMEWHERE, even though a reaper-only host
   // now renders as an empty group below. A house with nothing running is the
   // common overnight state, and turning the panel into a permanent "no live
@@ -3923,7 +3949,10 @@ export function renderLivePanel(
     };
     counts.append(depth);
   }
-  head.append(el("h2", {}, "Live sessions"), counts);
+  head.append(
+    el("h2", {}, view === "claude-work" ? "Live sessions · Claude work" : "Live sessions"),
+    counts,
+  );
   panel.append(head);
 
   // A COPY, because `l` is the payload `webclient.ts` retains between polls and

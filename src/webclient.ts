@@ -9066,14 +9066,12 @@ const LIVE_POLL_MS = 10_000;
  * in the document, so a poll that lands after a navigation paints nothing.
  */
 async function refreshLive(): Promise<void> {
-  // NOT EVEN FETCHED under a provider whose panel is suppressed (see
-  // `livePanelNode`). This runs every ten seconds for as long as the tab is
-  // open, and `/api/live` is the dashboard's most expensive poll — a request
-  // whose only possible use is to feed a panel that will not be drawn.
-  // `loadOverview`'s own `/api/live` is deliberately NOT gated the same way, so
-  // that switching back to Claude paints a live panel on the first batch rather
-  // than up to ten seconds later.
-  if (overviewProvider !== DEFAULT_PROVIDER) return;
+  // NOT EVEN FETCHED under a view with no live rows (see `livePanelNode`). This
+  // runs every ten seconds for as long as the tab is open, and `/api/live` is
+  // the dashboard's most expensive poll. `loadOverview`'s own `/api/live` is
+  // deliberately NOT gated the same way, so that switching back to a Claude view
+  // paints a live panel on the first batch rather than up to ten seconds later.
+  if (!hasClaudeQuota(overviewProvider)) return;
   let next: Live;
   try {
     next = await getJSON<Live>("/api/live");
@@ -9087,16 +9085,13 @@ async function refreshLive(): Promise<void> {
 }
 
 /**
- * The live panel, or NOTHING under a provider the live layer cannot speak for.
+ * The live panel for the view on screen, or NOTHING under opencode.
  *
- * THE ONE PANEL THE SWITCH REMOVES INSTEAD OF RE-POINTING, and the reason is
- * that there is nothing to re-point it at. Everything on it comes from the
- * heartbeat registry and the hook capture (`/api/live`), both of which are
- * Claude Code's own instrumentation and PROVIDER-BLIND — they do not record a
- * provider because until PR 1 there was only one. Left in place under opencode
- * it would not go empty; it would show CLAUDE sessions, live, on a page whose
- * every other number is about a different corpus. That is the worst of the three
- * possible answers, worse than an empty panel and much worse than none.
+ * Every row comes from Claude Code's own instrumentation (the heartbeat registry
+ * and the hook capture), so the two Claude views each draw their own
+ * subscription's rows and opencode has none to draw. Left in place there it
+ * would show CLAUDE sessions, live, on a page whose every other number is about
+ * a different corpus.
  *
  * ABSENT, NOT EMPTY, and the layout already knows how: `.row-top` collapses to
  * one column when the chart is its only child, which is exactly the shape the
@@ -9104,8 +9099,8 @@ async function refreshLive(): Promise<void> {
  * panel already returns on a quiet machine, and no call site learns a new case.
  */
 function livePanelNode(): HTMLElement | null {
-  if (overviewProvider !== DEFAULT_PROVIDER) return null;
-  return renderLivePanel(liveData, limits, phoneViewport());
+  if (!hasClaudeQuota(overviewProvider)) return null;
+  return renderLivePanel(liveData, limits, phoneViewport(), overviewProvider);
 }
 
 /**

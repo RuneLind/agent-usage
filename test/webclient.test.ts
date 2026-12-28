@@ -1405,6 +1405,45 @@ describe("the client's entry seam", () => {
       expect(history).toContain("calibrate the personal subscription");
     });
 
+    test("each view draws its own live sessions, and the poll keeps them apart", async () => {
+      const rows = () =>
+        [...document.querySelectorAll<HTMLElement>(".live-row[data-session]")].map((r) => r.dataset.session);
+      const title = () => document.querySelector(".live-panel h2")?.textContent;
+      const held = API["/api/live"];
+      // One tick later each time: the client refuses a payload older than its own.
+      let at = Date.now() + 60_000;
+      const serve = (...s: LiveSession[]) =>
+        (API["/api/live"] = { ...live(s), generatedAt: new Date((at += 1000)).toISOString() });
+      try {
+        const mine = session({ sessionId: "mine", corpus: "claude" });
+        const old = session({ sessionId: "old-server" });
+        const work = session({ sessionId: "work-1", corpus: "claude-work" });
+        serve(mine, old, work);
+        tickFns.get(10_000)!();
+        await settle(() => rows().includes("mine"));
+        expect(rows().sort()).toEqual(["mine", "old-server"]);
+        expect(title()).toBe("Live sessions");
+
+        await showWork();
+        await settle(() => rows().includes("work-1"));
+        expect(rows()).toEqual(["work-1"]);
+        expect(title()).toBe("Live sessions · Claude work");
+
+        serve(mine, work, session({ sessionId: "work-2", corpus: "claude-work" }));
+        tickFns.get(10_000)!();
+        await settle(() => rows().includes("work-2"));
+        expect(rows().sort()).toEqual(["work-1", "work-2"]);
+
+        // No work session left: the panel goes, though a personal one is running.
+        serve(mine);
+        tickFns.get(10_000)!();
+        await settle(() => document.querySelector(".live-panel") === null);
+        expect(document.querySelector(".live-panel")).toBeNull();
+      } finally {
+        API["/api/live"] = held;
+      }
+    });
+
     test("a host with all three kinds of rows offers all three views", async () => {
       present = ["claude", "claude-work", "opencode"];
       tickFns.get(60_000)!();

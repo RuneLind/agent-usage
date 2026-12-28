@@ -226,6 +226,19 @@ describe("the zmx session name, which comes from the environment", () => {
   });
 });
 
+describe("the subscription, which the wiring names", () => {
+  test("it is carried when set, and OMITTED when not, so an old wiring stays personal", async () => {
+    expect((await capture(beat(), { CLAUDE_USAGE_ACCOUNT: "work" })).body!.account).toBe("work");
+    expect("account" in (await capture(beat())).body!).toBe(false);
+  });
+
+  test("an oversize value is cut, and costs the beat nothing", async () => {
+    const { body } = await capture(beat(), { CLAUDE_USAGE_ACCOUNT: "w".repeat(5000) });
+    expect(body!.sessionId).toBe(SID);
+    expect((body!.account as string).length).toBe(16);
+  });
+});
+
 describe("it refuses what it cannot trust, and throttles the rest", () => {
   test("no session_id posts nothing", async () => {
     const { body } = await captureNoPost(beat({ session_id: undefined }));

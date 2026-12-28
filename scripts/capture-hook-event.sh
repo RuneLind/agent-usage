@@ -59,6 +59,9 @@
 # counter file is a read-modify-write race under parallel hook processes, and
 # ties at equal `capturedAt` fall back to server receive order.
 #
+# `CLAUDE_USAGE_ACCOUNT=work` in the hook command files the session under the
+# work subscription. Unset means personal. See docs/live-hooks.md.
+#
 # WIRE IT INTO ~/.claude/settings.json — hooks config is yours, so the installer
 # PRINTS the block rather than editing the file. Run
 # `bash deploy/install-capture-scripts.sh` to get it with this machine's absolute
@@ -257,6 +260,7 @@ body="$(printf '%s' "$input" | jq -c \
   --arg event "$evt" \
   --arg entrypoint "$entrypoint" \
   --arg pid "$pid" \
+  --arg account "${CLAUDE_USAGE_ACCOUNT:-}" \
   --arg at "$now_ms" '
   def cap($n): if type == "string" then .[0:$n] else null end;
   {
@@ -338,7 +342,8 @@ body="$(printf '%s' "$input" | jq -c \
     entrypoint: (if $entrypoint == "" then null else ($entrypoint | .[0:32]) end),
     pid: (if $pid == "" then null else ($pid | tonumber) end),
     capturedAt: (if $at == "" then null else ($at | tonumber) end)
-  }' 2>/dev/null || true)"
+  }
+  + (if $account == "" then {} else { account: $account[0:16] } end)' 2>/dev/null || true)"
 [ -n "$body" ] || exit 0
 
 # ---------------------------------------------------------------------------

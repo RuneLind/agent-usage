@@ -41,9 +41,9 @@ personal subscription's. The one
 opencode gauge there is — `opencodeBudget`, the monthly allowance card — rides in
 the same payload unconditionally, and the client draws it or not (see
 [rate limits](./rate-limits.md#the-copilot-monthly-card)).
-`/api/live` is built from provider-blind registry reads, so the dashboard
-**suppresses the panel** on every view but the personal one, rather than showing
-its sessions beside another corpus's numbers.
+`/api/live` returns every Claude session whichever view is on, each row with the
+`corpus` it belongs to (`claude` or `claude-work`). The dashboard draws the rows of
+the view it is on, and no panel under opencode.
 
 Codex facts, including nullable `cost_usd` / `pricing_version`, live only in
 `codex_sessions` and `codex_turns`.
@@ -65,9 +65,10 @@ exception:
   changing the default.
 - **`/api/live` — blind, and the CLIENT is what answers for it.** Its payload is
   built from `sessionOrigin`, `sessionProject`, `sessionActivitySpans` and
-  `liveSessionAgents`, all four ruled blind, and the registry behind them records
-  no provider. Rather than invent one, the dashboard omits the Live sessions
-  panel entirely under a non-Claude provider. The route is unchanged.
+  `liveSessionAgents`, all four ruled blind, and it takes no `provider`. Each
+  row's `corpus` comes from the label its capture scripts sent
+  ([wiring](./live-hooks.md#a-second-profile-the-work-subscription)); a session
+  with no label is `claude`.
 - **`/api/search` — Claude-scoped BY ACCIDENT, not by ruling.** It reads
   `message_text`, which has **no `provider` column** at all, and `src/search.ts`
   contains no provider predicate. It is Claude-only today only because nothing

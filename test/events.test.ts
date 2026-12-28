@@ -55,6 +55,7 @@ function ev(over: Partial<HookEvent> & { event: HookEvent["event"] }): HookEvent
     entrypoint: "cli",
     pid: 4242,
     capturedAtMs: T0,
+    account: null,
     ...over,
   };
 }

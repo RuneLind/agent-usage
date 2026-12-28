@@ -238,6 +238,41 @@ them `· no hooks` — but its idle sessions still vanish at 15 minutes. Confirm
 curl -s localhost:8787/api/live | jq '.hosts[].sessions[] | {sessionId, state, hooksFirstSeenIso, inferred}'
 ```
 
+## A second profile: the work subscription
+
+A Claude Code profile with its own config directory (`CLAUDE_CONFIG_DIR`, here
+`~/.claude-work`) reads its own `settings.json` and status line, so nothing above
+reaches it. The installer only knows `~/.claude`; wire the profile by hand, with
+`CLAUDE_USAGE_ACCOUNT=work` on the heartbeat and event commands.
+
+**Upgrade the dashboard first.** A server older than the label ignores it and
+lists the sessions as personal.
+
+In the profile's own status line, after `input=$(cat)`:
+
+```bash
+printf '%s' "$input" | CLAUDE_USAGE_ACCOUNT=work CLAUDE_USAGE_HEARTBEAT_URL="http://<dashboard>:8787/api/heartbeat" "/ABS/PATH/scripts/capture-session-heartbeat.sh" >/dev/null 2>&1 &
+```
+
+In its `settings.json`, add the ten event registrations and the `Notification`
+one beside the hooks already there. The event command is:
+
+```bash
+CLAUDE_USAGE_ACCOUNT=work CLAUDE_USAGE_EVENT_URL="http://<dashboard>:8787/api/event" '/ABS/PATH/scripts/capture-hook-event.sh'
+```
+
+The `Notification` command needs no label: a stamp only marks a row the other two
+already created.
+
+- **No label means personal.** The server accepts `work` and `personal`, and
+  reads anything else as no label.
+- **A label sticks.** An unlabelled signal never clears it, so one line wired
+  without the variable cannot move a work session to the personal view.
+- **Both profiles share one session registry and one reaper.** The registry is
+  keyed by session id, and the reaper judges by process id, `claude` process name
+  and start time, none of which depend on the profile. A second registry would
+  need a second reaper, and the dashboard keeps one report per host.
+
 ## What the event actually carries
 
 The rollout sections above say *which* events are registered. This one is the

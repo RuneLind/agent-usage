@@ -91,6 +91,7 @@ import type {
 } from "./store";
 import { SESSIONS_LIMIT_MAX, UNATTRIBUTED_PARENT, liveSessionTitle, type FolderNameTest } from "./store";
 import {
+  corpusOf,
   DEFAULT_PROVIDER,
   hasClaudeQuota,
   isProvider,
@@ -4800,6 +4801,9 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
         byHost.set(rec.host, byHost.get(rec.host) ?? []);
         byHost.get(rec.host)!.push({
           sessionId: rec.sessionId,
+          // Which view of the provider switch this row belongs to. The payload
+          // carries every row; the client draws the ones its view names.
+          corpus: corpusOf(DEFAULT_PROVIDER, rec.account ?? undefined),
           project: origin.project ?? cwdName,
           projectPending: origin.project === null,
           title:
