@@ -429,17 +429,17 @@ preview: ## Throwaway dashboard on 127.0.0.1:8799 (Ctrl-C to stop)
 #   * confirm-export — the laptop only. `make install-confirm-export`, below.
 #   * sync           — the PULL, dashboard host, retired in this deployment.
 #                      Takes __BUN__, __REPO__ and __LOGDIR__, by hand: no target.
-#   * push, push-opencode — the SOURCE machine (the Mac Pro), which needs NO
+#   * push, push-work, push-opencode — the SOURCE machine (the Mac Pro), which needs NO
 #                      checkout and no bun, so nothing here can install them.
 #   * reap           — non-dashboard hosts only (see
 #                      deploy/install-capture-scripts.sh). It DOES need a checkout
 #                      on that host: it runs scripts/reap-sessions.sh out of one.
 #
-# The last three are loaded by hand. Their paths are literal; the dashboard's
+# The last four are loaded by hand. Their paths are literal; the dashboard's
 # address is a placeholder that `make render-hand-plists` (below) fills in.
 #
 # A sed loop filling in __BUN__ and __REPO__ over deploy/*.plist would therefore
-# be a no-op for those three. deploy/README.md is the per-host instruction sheet.
+# be a no-op for those four. deploy/README.md is the per-host instruction sheet.
 
 # A host with neither service manager is a REAL configuration (containers, WSL1,
 # minimal images), and the failure it would otherwise hit is
@@ -529,16 +529,16 @@ install-confirm-export: ## Laptop only: render + load the 10-minute EMPLOYER mer
 	@launchctl bootstrap $(DOMAIN) $(AGENTS)/$(CONFIRM_EXPORT_LABEL).plist
 	@echo "Loaded $(CONFIRM_EXPORT_LABEL); output in $(LOGDIR)/agent-usage-confirm-export.{out,err}.log"
 
-# The three HAND-INSTALLED plists (push, push-opencode, reap) are loaded by
+# The four HAND-INSTALLED plists (push, push-work, push-opencode, reap) are loaded by
 # hand on a producer host; no target here installs them. `make
 # render-hand-plists` renders them from deploy/local.env (or the environment)
 # into deploy/rendered/ (gitignored), on the checkout each plist's comment
 # block names, and they are copied or fetched from there. __DASHBOARD_IP__ is
-# the placeholder in all three, and
+# the placeholder in all four, and
 # the reaper also takes __DASHBOARD_PORT__ (8787 unless the loader says
 # otherwise); the paths are literal.
 LOCAL_ENV := $(REPO)/deploy/local.env
-HAND_PLISTS := com.rune.agent-usage-push.plist com.rune.agent-usage-push-opencode.plist com.rune.agent-usage-reap.plist
+HAND_PLISTS := com.rune.agent-usage-push.plist com.rune.agent-usage-push-work.plist com.rune.agent-usage-push-opencode.plist com.rune.agent-usage-reap.plist
 .PHONY: render-hand-plists
 render-hand-plists: ## Render the hand-installed plists from deploy/local.env into deploy/rendered/
 	@test -f "$(LOCAL_ENV)" || test -n "$$CLAUDE_USAGE_DASHBOARD_IP" || { echo "make: $(LOCAL_ENV) is missing — copy deploy/local.env.example and fill in the real values" >&2; exit 1; }

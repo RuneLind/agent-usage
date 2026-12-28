@@ -55,6 +55,7 @@ and is what it serves current?":
 | `claudeusage_events_shed_total` | counter | `event` | Hook events dropped by the per-host rate ceiling, by kind. Counted at the shed return in `POST /api/event`, not in the token bucket — the bucket is keyed on host and cannot tell a shed event from an exempt one that overran it. Three names can ever appear (`PreToolUse`, `PreCompact`, `PostCompact`); the other eight the ingress accepts are exempt from shedding |
 | `claudeusage_last_message_timestamp_seconds` | gauge | `host` | Newest ingested message row per host — end-to-end freshness |
 | `claudeusage_remote_transport_timestamp_seconds` | gauge | `host` | Newest file in a remote host's synced tree, minus the merge-confirm export, which the laptop rewrites every 10 minutes whether or not it has a session — transport freshness alone. Fresh here + stale above means ingest is stuck |
+| `claudeusage_account_transport_timestamp_seconds` | gauge | `account`, `host` | The same reading for another subscription's synced tree (`accountRoots`). A name of its own, so an alert on the series above does not fire when that profile is idle |
 | `claudeusage_build_info` | gauge | `sha`, `dirty` | Always 1. The commit the serve process loaded at boot; `dirty` is `true`/`false`, or `unknown` when `git status` failed. No sample when the sha is unknown. A `sha` that differs from the checkout's HEAD means pulled but never restarted |
 | `claudeusage_process_start_time_seconds` | gauge | — | Unixtime the serve process began booting, taken before database migrations |
 

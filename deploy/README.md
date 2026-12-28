@@ -5,7 +5,7 @@ interchangeable and there is no target that installs all of them: four are
 templates rendered from this checkout — two of those, the serve plist and the
 serve unit, are the *same* job spelled for the two platforms, so exactly one of
 them is ever rendered on a given host, and the confirm-export plist is rendered
-on the laptop only. The other three (push, push-opencode, reap) are hand-installed
+on the laptop only. The other four (push, push-work, push-opencode, reap) are hand-installed
 on a machine the dashboard's Makefile never runs on.
 
 | file | Runs on | Placeholders | Needs a checkout there? | Installed by |
@@ -14,6 +14,7 @@ on a machine the dashboard's Makefile never runs on.
 | `agent-usage-serve.service` | a **Linux** dashboard host — the systemd counterpart of the plist above | `__BUN__`, `__REPO__`, `__HOST__`, `__CONFIG_ARGS__` | yes | `make install-serve` **on Linux** |
 | `com.rune.agent-usage-sync.plist` | dashboard host — the **pull**, retired in this deployment | `__BUN__`, `__REPO__`, `__LOGDIR__` | yes | by hand (`sed` + `bootstrap`) |
 | `com.rune.agent-usage-push.plist` | the **source** machine (Mac Pro) | `__DASHBOARD_IP__` — rendered on the mini by `make render-hand-plists`, then fetched | **no** — `/usr/bin/rsync` and the plist, nothing else | by hand, on that machine |
+| `com.rune.agent-usage-push-work.plist` | the **source** machine (Mac Pro) — the work profile `~/.claude-work`, beside the transcript push | `__DASHBOARD_IP__` — rendered on the mini by `make render-hand-plists`, then fetched | **no** — `/usr/bin/rsync` and the plist | by hand, on that machine |
 | `com.rune.agent-usage-push-opencode.plist` | the **source** machine (Mac Pro) — the opencode database, beside the transcript push | `__DASHBOARD_IP__` — rendered on the mini by `make render-hand-plists`, then fetched | **no** — `/usr/bin/sqlite3`, `/usr/bin/rsync` and the plist | by hand, on that machine |
 | `com.rune.agent-usage-confirm-export.plist` | the **laptop** (EMPLOYER checkouts + an SSO-authorized `gh`) | `__BUN__`, `__REPO__`, `__LOGDIR__`, `__CONFIG_PATH__`, `__HOME__` | **yes** — it runs `bun run src/main.ts confirm-export` | `make install-confirm-export` **on the laptop** |
 | `com.rune.agent-usage-reap.plist` | any non-dashboard host | `__DASHBOARD_IP__`, `__DASHBOARD_PORT__` — rendered in that checkout by `make render-hand-plists` | **yes** — it runs `scripts/reap-sessions.sh` out of the checkout | by hand, on that machine |
@@ -212,10 +213,11 @@ exports its own health. All of it is additive — no pre-existing series changed
 | `claudeusage_ingest_errors_total` | counter | ticks that threw, since process start |
 | `claudeusage_last_message_timestamp_seconds{host}` | gauge | newest **ingested** message per host — end-to-end freshness |
 | `claudeusage_remote_transport_timestamp_seconds{host}` | gauge | newest **landed file** in that remote's synced tree, minus the confirm export (rewritten every 10 min) — transport freshness, upstream of ingest |
+| `claudeusage_account_transport_timestamp_seconds{account,host}` | gauge | the same for another subscription's tree (`accountRoots`), e.g. the work push |
 
-The last two disagreeing is the diagnosis: transport fresh + messages stale means
+The two `{host}` series disagreeing is the diagnosis: transport fresh + messages stale means
 ingest is stuck; both stale means the transport or the source machine is. The
-three `_timestamp_seconds` gauges are instants, not ages, so a scrape gap does
+`_timestamp_seconds` gauges are instants, not ages, so a scrape gap does
 not corrupt them — write `time() - metric` in the query. (`_timestamp_seconds`
 rather than a bare `_seconds` on purpose: the bare suffix is Prometheus's
 convention for a *duration*, and a name like `..._transport_seconds` invites a

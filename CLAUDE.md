@@ -43,7 +43,7 @@ verb — `install`, `restart`, `start`, `stop`, `status`, `logs` — dispatches 
   (`r20-p4-fix1b1`, `markers-v35`, `review5-p6`), so grep for a symbol
   rather than guessing a file name. `fixtures/` holds real transcript samples.
 - `scripts/` — `*.sh` capture hooks (status line / hooks) + `*.ts` one-shot tools.
-- `deploy/` — six LaunchAgent plists + one systemd user unit, templates with
+- `deploy/` — seven LaunchAgent plists + one systemd user unit, templates with
   `__BUN__`-style placeholders. The serve plist and the unit must stay in step;
   `test/deploy-units.test.ts` enforces it.
 - `data/` — **gitignored, live**: `usage.db` is the production database.

@@ -54,6 +54,7 @@ const TOPOLOGY = /\b100\.64\.0\.\d+\b|\b192\.168\.0\.10\b|\btailnet0000\b|\bexam
 // step with the Makefile's HAND_PLISTS, which the test below pins.
 const HAND_PLISTS = [
   "com.rune.agent-usage-push.plist",
+  "com.rune.agent-usage-push-work.plist",
   "com.rune.agent-usage-push-opencode.plist",
   "com.rune.agent-usage-reap.plist",
 ];
@@ -890,7 +891,7 @@ describe("hand-installed plists: rendered everywhere they are installed from", (
   // A line that copies or fetches a hand plist's TEMPLATE: the path without
   // rendered/, beside a copy or fetch -- a command (`cp`, `scp`, `curl`,
   // `wget`, `rsync`, `ln`), a raw URL, or prose ("copy", "fetch", "download").
-  const TEMPLATE = /deploy\/com\.rune\.agent-usage-(push|push-opencode|reap)\.plist/;
+  const TEMPLATE = /deploy\/com\.rune\.agent-usage-(push|push-work|push-opencode|reap)\.plist/;
   const COPY = /\b(cp|scp|curl|wget|rsync|ln|copy|copies|fetch|fetches|fetched|download)\b|raw\.githubusercontent/i;
   const copiesTemplate = (grepLine: string) => {
     // git grep prefixes `file:line:`, and a plist's own FILE NAME is a template path.

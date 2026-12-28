@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  launchd job: PUSH this machine's WORK-PROFILE transcripts (~/.claude-work, a
+  separate Claude subscription) to the dashboard host.
+  The same job as com.rune.agent-usage-push with other folders: that file has
+  the reasons for the stamp guard, the timeouts and the key, and
+  test/work-push.test.ts fails when the two commands differ in anything else.
+  A job of its own, so that neither profile's failed push holds up the other.
+  THE DESTINATION IS A SIBLING of data/remote/macpro, never inside it: the
+  personal job mirrors that folder with `rsync -delete` (two dashes) and would
+  erase it.
+  Needs the push key of the personal job, and on the dashboard host an
+  `accountRoots` entry for data/remote/macpro-work (docs/cross-machine.md).
+  Without the entry the files land and are ignored.
+  Install (on the SOURCE machine; rendered and fetched like the personal job,
+  see deploy/README.md):
+    scp rune@<your-tailscale-ip>:/Users/rune/source/private/claude-usage/deploy/rendered/com.rune.agent-usage-push-work.plist ~/Library/LaunchAgents/
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.rune.agent-usage-push-work.plist
+  Logs: ~/Library/Logs/agent-usage/agent-usage-push-work.{out,err}.log
+  Uninstall:
+    launchctl bootout gui/$(id -u)/com.rune.agent-usage-push-work
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.rune.agent-usage-push-work</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>
+      rm -f /Users/rune/.claude-work/.usage-push-stamp.??????
+      S=/Users/rune/.claude-work/.usage-push-stamp
+      if [ -f "$S" ] &amp;&amp; [ -z "$(find /Users/rune/.claude-work/projects -newer "$S" -print -quit 2>/dev/null)" ]; then exit 0; fi
+      T=$(mktemp /Users/rune/.claude-work/.usage-push-stamp.XXXXXX) || exit 1
+      if /usr/bin/rsync -az --delete --timeout=120 \
+          -e "ssh -i /Users/rune/.ssh/id_ed25519_claude_usage_push -o IdentitiesOnly=yes -o UseKeychain=yes -o AddKeysToAgent=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -o BatchMode=yes" \
+          /Users/rune/.claude-work/projects/ \
+          rune@__DASHBOARD_IP__:/Users/rune/source/private/claude-usage/data/remote/macpro-work/; then
+        mv "$T" "$S"
+      else
+        rm -f "$T"; exit 1
+      fi
+    </string>
+  </array>
+  <key>StartInterval</key>
+  <integer>60</integer>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Users/rune/Library/Logs/agent-usage/agent-usage-push-work.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/rune/Library/Logs/agent-usage/agent-usage-push-work.err.log</string>
+</dict>
+</plist>

@@ -16,6 +16,7 @@
 // it's tested directly against fixed inputs (see test/metrics.test.ts).
 
 import type { MetricsRow } from "./store";
+import type { ClaudeAccount } from "./providers";
 
 /** The five token-type buckets, each mapped to its `MetricsRow` field. */
 const TOKEN_TYPES: Array<{ type: string; field: keyof MetricsRow }> = [
@@ -99,8 +100,12 @@ export interface OpsMetricsInput {
    * ingest. Held apart from `lastMessageByHost` because the two disagreeing is
    * the diagnosis: transport fresh + messages stale means ingest is stuck, both
    * stale means the transport (or the source machine) is.
+   *
+   * An entry with an `account` is another subscription's tree and is emitted
+   * under its own name: in the per-host series, an alert on that one would fire
+   * whenever the work profile is idle.
    */
-  remoteTransportByHost: Array<{ host: string; sec: number }>;
+  remoteTransportByHost: Array<{ host: string; sec: number; account?: ClaudeAccount }>;
   /**
    * The WHOLE ingest tick, which `ingest.lastDurationSec` above is not — that
    * one stops when the scan returns, ahead of the warm stages and the two plan
@@ -377,8 +382,19 @@ export function renderMetrics(
       "# TYPE claudeusage_remote_transport_timestamp_seconds gauge",
     );
     for (const h of ops.remoteTransportByHost) {
+      if (h.account) continue;
       out.push(
         `claudeusage_remote_transport_timestamp_seconds${labelSet([["host", h.host]])} ${h.sec}`,
+      );
+    }
+    out.push(
+      "# HELP claudeusage_account_transport_timestamp_seconds Unixtime of the newest file in another subscription's synced tree (accountRoots).",
+      "# TYPE claudeusage_account_transport_timestamp_seconds gauge",
+    );
+    for (const h of ops.remoteTransportByHost) {
+      if (!h.account) continue;
+      out.push(
+        `claudeusage_account_transport_timestamp_seconds${labelSet([["account", h.account], ["host", h.host]])} ${h.sec}`,
       );
     }
     // Headers always, sample only when known — the neighbours' convention.

@@ -1312,7 +1312,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     lagFor,
     ingestStats,
     tickStats,
-    remoteRoots,
+    transportRoots: roots.filter((r): r is RootConfig => typeof r !== "string" && !!r.remote),
     searchIndex,
     indexHtml: INDEX_HTML,
     build: opts.build ?? null,

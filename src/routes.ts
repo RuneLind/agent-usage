@@ -783,8 +783,8 @@ export interface ServerContext {
       shedding: boolean;
     };
   };
-  /** The REMOTE ingest roots, for the transport-freshness gauge. */
-  remoteRoots: RootConfig[];
+  /** Every REMOTE ingest root, `accountRoots` included, for the transport-freshness gauges. */
+  transportRoots: RootConfig[];
   /**
    * Read-only handle on the search index, or null when the server could not
    * open one (see `startServer`). Null makes `/api/search` a 503 rather than
@@ -973,7 +973,7 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
     lagFor,
     ingestStats,
     tickStats,
-    remoteRoots,
+    transportRoots,
     searchIndex,
     build,
     startedAtMs,
@@ -1097,7 +1097,7 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
   // deployment, measured 2026-08-03), so it holds the event loop for that long.
   // Once a minute that is the same order as the full-table GROUP BY above it;
   // on every scrape it would not be.
-  let transportCache: { hosts: Array<{ host: string; sec: number }>; at: number } | null =
+  let transportCache: { hosts: OpsMetricsInput["remoteTransportByHost"]; at: number } | null =
     null;
   // THE PER-AGENT SENTENCE READER, one per server because its mtime cache is the
   // whole reason it is an object (see `AgentProseReader`). Built here rather than
@@ -5164,7 +5164,7 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
       if (!transportCache || now - transportCache.at >= METRICS_CACHE_MS) {
         transportCache = {
           at: now,
-          hosts: remoteRoots.flatMap((r) => {
+          hosts: transportRoots.flatMap((r) => {
             // A root with no host label has nothing to label the series with;
             // `rootsFromConfig` always sets one on a remote, so this is the type
             // being wider than the producer, not a case in the wild.
@@ -5173,7 +5173,8 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
             // An empty or absent tree emits NO sample rather than a 0: a remote
             // that has never pushed has no freshness to report, and 1970 would
             // page someone.
-            return ms === null ? [] : [{ host: r.host, sec: Math.floor(ms / 1000) }];
+            if (ms === null) return [];
+            return [{ host: r.host, sec: Math.floor(ms / 1000), ...(r.account ? { account: r.account } : {}) }];
           }),
         };
       }
