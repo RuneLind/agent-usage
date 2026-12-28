@@ -1275,19 +1275,21 @@ describe("the client's entry seam", () => {
         weeklyReset: p === "claude" ? reset : null,
         snapshot: {
           host: "macpro", capturedAt: new Date().toISOString(), ageSeconds: 1, stale: false,
-          modelId: "m", modelDisplay: "M", fiveHourReported: true, fiveHour: w, sevenDay: w,
+          modelId: "m", modelDisplay: "M", fiveHourReported: true, sevenDay: w,
+          fiveHour: { ...w, resetsAt: now + 3600, resetsInSeconds: 3600, windowStartSec: now - 4 * 3600 },
         },
       };
     };
     const seriesFor = (u: URL) => {
-      const start = Date.now() - 6 * DAY * 1000;
+      const five = u.searchParams.get("window") === "fivehour";
+      const start = Date.now() - (five ? 4 * 3_600_000 : 6 * DAY * 1000);
       const n = WEEK_BUCKETS[u.searchParams.get("provider") ?? "claude"] ?? 1;
       return {
         ...(API["/api/recent-series"] as object),
         window: u.searchParams.get("window"),
         sinceIso: new Date(start).toISOString(),
         buckets: Array.from({ length: n }, (_, i) => ({
-          start: new Date(start + i * 12 * 3_600_000).toISOString(),
+          start: new Date(start + i * (five ? 0.5 : 12) * 3_600_000).toISOString(),
           models: { "claude-opus-5": { tokens: 10, costUSD: 1 } },
           messages: 1, input: 1, output: 0, cacheRead: 0,
         })),
@@ -1319,8 +1321,10 @@ describe("the client's entry seam", () => {
     const heading = () => document.querySelector(".limits-panel h2")?.textContent;
     const weeklyCard = () => document.querySelector(".limits-panel .limit-card:last-child")!;
     /** Points in the weekly card's curve, which grow with the series' buckets. */
-    const curvePoints = () =>
-      weeklyCard().querySelector('path[fill="none"]')!.getAttribute("d")!.split(/[ML]/).length;
+    const pointsIn = (card: Element) =>
+      card.querySelector('path[fill="none"]')!.getAttribute("d")!.split(/[ML]/).length;
+    const curvePoints = () => pointsIn(weeklyCard());
+    const fiveHourPoints = () => pointsIn(document.querySelector(".limits-panel .limit-card")!);
     const pause = () => new Promise((r) => setTimeout(r, 30));
 
     async function showView(label: string, title: string): Promise<void> {
@@ -1446,6 +1450,26 @@ describe("the client's entry seam", () => {
       }
     });
 
+    test("a calibration landing during a visit to the work view brings no work curve back", async () => {
+      const mine = curvePoints();
+      const post = deferred();
+      gate = (_u, method) => (method === "POST" ? post.promise : undefined);
+      saveCalibration();
+      await showWork();
+      // The POST lands here; any curve fetched for it now would be the work one,
+      // still loading when the reader is back on the personal view.
+      const curve = deferred();
+      gate = (u) => (u.search === "?window=weekly&bucket=60&provider=claude-work" ? curve.promise : undefined);
+      post.resolve();
+      await pause();
+      await showPersonal();
+      curve.resolve();
+      await pause();
+      await repaint();
+      expect(heading()).toBe("Usage limits");
+      expect(curvePoints()).toBe(mine);
+    });
+
     test("a declared reset that lands on the work view does not replace its figures", async () => {
       const at = new Date(Date.now() - 3_600_000).toISOString();
       reset = { declared: null, suggested: { at, seenAt: at, fromPct: 60, toPct: 22 } };
@@ -1493,7 +1517,8 @@ describe("the client's entry seam", () => {
       expect(weeklyCard().textContent).not.toContain("77%");
     });
 
-    test("a fallback whose own fetch fails leaves no work figure to repaint", async () => {
+    /** A tick that drops the work view, and whose personal batch then fails. */
+    async function failFallback(): Promise<void> {
       await showWork();
       present = ["claude"];
       // The tick's work batch lands and refutes the view; the personal batch it
@@ -1510,12 +1535,63 @@ describe("the client's entry seam", () => {
         logged.mockRestore();
       }
       gate = () => undefined;
-      metric("Tokens").click();
+    }
+
+    test("a view that falls back and cannot load is repainted whole", async () => {
+      // This block's storage throws; a working one shows what is remembered.
+      const blocked = Object.getOwnPropertyDescriptor(globalThis, "localStorage")!;
+      const stored = new Map<string, string>();
+      Object.defineProperty(globalThis, "localStorage", {
+        configurable: true,
+        value: { getItem: (k: string) => stored.get(k) ?? null, setItem: (k: string, v: string) => stored.set(k, v) },
+      });
+      try {
+        await failFallback();
+      } finally {
+        Object.defineProperty(globalThis, "localStorage", blocked);
+      }
+      expect(stored.get("overviewProvider")).toBe("claude-work");
+      await repaint();
+      expect(activeView()).toBe("Claude work");
+      expect(heading()).toBe("Usage limits · Claude work");
+      expect(weeklyCard().textContent).toContain("77%");
+    });
+
+    test("a fallback that fails after a newer click does not bring its view back", async () => {
+      await showWork();
+      present = ["claude"];
+      const slow = deferred();
+      let held = false;
+      gate = (u) => {
+        if (held || u.search !== "?provider=claude" || u.pathname !== "/api/limits") return undefined;
+        held = true;
+        return slow.promise;
+      };
+      tickFns.get(60_000)!();
+      await settle(() => held);
+      const windowButton = (label: string) =>
+        [...document.querySelectorAll<HTMLElement>("#hwindow button")].find((b) => b.textContent === label)!;
+      const logged = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        windowButton("24h").click();
+        slow.reject(new Error("down"));
+        await settle(() => heading() === "Usage limits");
+        await pause();
+        expect(heading()).toBe("Usage limits");
+        expect(weeklyCard().textContent).toContain("22%");
+      } finally {
+        logged.mockRestore();
+        windowButton("7d").click();
+        await pause();
+      }
+    });
+
+    test("a view that falls back and cannot load can still be left", async () => {
+      await failFallback();
+      viewButton("Claude Code")!.click();
       await settle(() => heading() === "Usage limits");
       expect(heading()).toBe("Usage limits");
       expect(weeklyCard().textContent).toContain("22%");
-      metric("Cost").click();
-      await pause();
     });
 
     test("a failed switch puts back the curves of the view it returns to", async () => {
@@ -1524,6 +1600,7 @@ describe("the client's entry seam", () => {
       saveCalibration();
       await showWork();
       const workPoints = curvePoints();
+      const workFive = fiveHourPoints();
       // Switch back, with the batch and the calibration history held; the saved
       // calibration then lands and writes the personal curves; then the batch fails.
       const summary = deferred();
@@ -1543,7 +1620,11 @@ describe("the client's entry seam", () => {
       expect(heading()).toBe("Usage limits · Claude work");
       expect(weeklyCard().textContent).toContain("77%");
       expect(curvePoints()).toBe(workPoints);
+      expect(fiveHourPoints()).toBe(workFive);
       history.resolve();
+      gate = () => undefined;
+      await showPersonal();
+      expect(fiveHourPoints()).toBeLessThan(workFive);
     });
   });
 });

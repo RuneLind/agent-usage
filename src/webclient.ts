@@ -4571,23 +4571,24 @@ function restoreOverviewPayloads(held: ReturnType<typeof clearOverviewPayloads>)
 }
 
 /**
- * The stored preference against the corpora the machine actually holds: `true`
- * when the preference was refuted and has just been put back to `claude`.
+ * The stored preference against the corpora the machine actually holds: null when
+ * it stands, and what the page held under it when it was refuted and has just
+ * been put back to `claude`.
  *
  * ABSENT `providersPresent` CHANGES NOTHING — an older server does not answer
  * the question, and treating silence as absence would drop the switch on every
  * host that has both (see `Summary.providersPresent`).
  */
-function fallBackIfProviderAbsent(present: string[] | undefined): boolean {
-  if (!present || overviewProvider === DEFAULT_PROVIDER) return false;
-  if (present.includes(overviewProvider)) return false;
+function fallBackIfProviderAbsent(
+  present: string[] | undefined,
+): ReturnType<typeof clearOverviewPayloads> | null {
+  if (!present || overviewProvider === DEFAULT_PROVIDER) return null;
+  if (present.includes(overviewProvider)) return null;
   overviewProvider = DEFAULT_PROVIDER;
   writePref(OVERVIEW_PROVIDER_KEY, DEFAULT_PROVIDER);
   // What the refuted corpus left behind goes with it: `renderDetail` reads the
-  // held project list, and any repaint would draw a work percentage under the
-  // personal heading if the refetch that follows a fallback fails.
-  clearOverviewPayloads();
-  return true;
+  // held project list, which would be drawn under the provider that replaced it.
+  return clearOverviewPayloads();
 }
 
 /**
@@ -4712,7 +4713,23 @@ async function loadOverview(token: number): Promise<void> {
   // ONE re-entry at most: the fallback IS the default, so the condition cannot
   // hold on the second pass. The token is reused rather than bumped, so a click
   // that landed during the first batch still supersedes both.
-  if (fallBackIfProviderAbsent(s.providersPresent)) return loadOverview(token);
+  const was = overviewProvider;
+  const held = fallBackIfProviderAbsent(s.providersPresent);
+  if (held) {
+    try {
+      return await loadOverview(token);
+    } catch (err) {
+      // As in `setOverviewProvider`: a fallback that did not load did not happen.
+      // The screen still shows the old view, so the preference has to agree with
+      // it, or a click on the personal view is swallowed as already active.
+      if (token === overviewReq) {
+        overviewProvider = was;
+        writePref(OVERVIEW_PROVIDER_KEY, was);
+        restoreOverviewPayloads(held);
+      }
+      throw err;
+    }
+  }
   weeklySeries = wk;
   fiveHourSeries = fh;
   // This request was issued before twelve others were awaited, so it is very
