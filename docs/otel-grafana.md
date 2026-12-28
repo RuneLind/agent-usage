@@ -77,7 +77,8 @@ as a one-scrape jump.
 **Omitted, not zeroed** — but only where "no reading yet" is a state the series
 can be in. `ingest_last_success_timestamp_seconds`, `ingest_duration_seconds`,
 `tick_duration_seconds` (per phase), `last_message_timestamp_seconds` and
-`remote_transport_timestamp_seconds` (per host) emit nothing until they have
+`remote_transport_timestamp_seconds` (per host) and
+`account_transport_timestamp_seconds` (per account and host) emit nothing until they have
 one, because an absent series makes `time() - metric > threshold` return no data
 where a placeholder 0 reads as 1970 and alerts as if the pipeline were decades
 stale. The other three are always present and truthfully 0: `ingest_errors_total`

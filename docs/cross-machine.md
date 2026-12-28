@@ -461,11 +461,20 @@ to `data/remote/macpro-work/`, installed the same way with the same key. It is
 the personal command with other folders, and `test/work-push.test.ts` fails if
 the two differ in anything else. The dashboard host needs the matching
 [`accountRoots`](#config) entry; without it the files land and
-are ignored. On the source machine, `bash deploy/install-capture-scripts.sh
---work-profile ~/.claude-work` wires that profile's rate-limit capture into its
-own tree. Its freshness is
+are ignored. Its freshness is
 `claudeusage_account_transport_timestamp_seconds{account,host}`, which ages both
 when the push is dead and when the work profile is idle.
+
+The work profile's rate-limit capture is wired by hand, since
+`install-capture-scripts.sh` only knows `~/.claude`. Give the profile a status
+line of its own and add this after its `input=$(cat)`:
+
+```bash
+printf '%s' "$input" | CLAUDE_USAGE_RATELIMITS_DIR="$HOME/.claude-work/projects/.claude-usage-ratelimits" "/ABS/PATH/scripts/capture-ratelimits.sh" >/dev/null 2>&1 &
+```
+
+It must not share, copy or call the personal status line: that one writes to the
+personal folder, and the personal limit cards would show the work account.
 
 **A third push job carries the opencode database** —
 `deploy/com.rune.agent-usage-push-opencode.plist`, installed the same way on the

@@ -2,7 +2,7 @@
 <!--
   launchd job: PUSH this machine's opencode database to the dashboard host.
 
-  THE SECOND PUSH JOB, beside com.rune.agent-usage-push. Same machine, same
+  THE THIRD PUSH JOB, beside com.rune.agent-usage-push. Same machine, same
   direction and the same reason for the direction: MDM compliance forbids an
   SSH server on the MacBook Pro, so the mini cannot pull and this machine pushes.
   What it carries is different enough that bolting it onto the transcript job

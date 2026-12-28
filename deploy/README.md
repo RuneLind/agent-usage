@@ -76,6 +76,7 @@ Every job writes to **`~/Library/Logs/agent-usage/`**:
 
 ```
 agent-usage-serve.{out,err}.log     agent-usage-push.{out,err}.log
+agent-usage-push-work.{out,err}.log agent-usage-push-opencode.{out,err}.log
 agent-usage-sync.{out,err}.log      agent-usage-reap.{out,err}.log
 agent-usage-confirm-export.{out,err}.log   (laptop)
 ```
@@ -192,6 +193,7 @@ is not proof of anything. Check the dashboard's own metric instead:
 
 ```bash
 curl -s localhost:8787/metrics | grep '^claudeusage_remote_transport_timestamp_seconds{'
+curl -s localhost:8787/metrics | grep '^claudeusage_account_transport_timestamp_seconds{'   # the work push
 ```
 That is the newest file mtime in `data/remote/<host>/` — it advances only when
 the push actually lands bytes. Note the `^` and the `{`: these series are
@@ -215,7 +217,7 @@ exports its own health. All of it is additive — no pre-existing series changed
 | `claudeusage_remote_transport_timestamp_seconds{host}` | gauge | newest **landed file** in that remote's synced tree, minus the confirm export (rewritten every 10 min) — transport freshness, upstream of ingest |
 | `claudeusage_account_transport_timestamp_seconds{account,host}` | gauge | the same for another subscription's tree (`accountRoots`), e.g. the work push |
 
-The two `{host}` series disagreeing is the diagnosis: transport fresh + messages stale means
+`last_message` and `remote_transport` disagreeing is the diagnosis: transport fresh + messages stale means
 ingest is stuck; both stale means the transport or the source machine is. The
 `_timestamp_seconds` gauges are instants, not ages, so a scrape gap does
 not corrupt them — write `time() - metric` in the query. (`_timestamp_seconds`

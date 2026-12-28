@@ -51,33 +51,9 @@
 # links), so the scripts' own $0-derived repo root is right even before their
 # symlink-resolving loops get a say.
 #
-# A SECOND PROFILE (another Claude subscription, with its own config dir):
-#
-#   bash deploy/install-capture-scripts.sh --work-profile ~/.claude-work
-#
-# wires the rate-limit capture alone into THAT profile's status line, writing
-# into THAT profile's projects/ dir on every host, the dashboard host included:
-# any other dir is the personal account's, and its limit cards would then show
-# the work account. It refuses a status line that is shared with, or copied
-# from, the personal profile for the same reason. No heartbeat and no hooks: the
-# LIVE panel cannot label a session's subscription yet.
-#
 # Idempotent — safe to re-run. Each wire line has its OWN guard, so adding the
 # heartbeat to a machine that already had the rate-limit capture works.
 set -euo pipefail
-
-WORK_PROFILE=""
-if [ $# -gt 0 ]; then
-  if [ "$1" != "--work-profile" ] || [ $# -ne 2 ] || [ ! -d "$2" ]; then
-    echo "ERROR: usage: $0 [--work-profile <existing config dir, e.g. ~/.claude-work>]" >&2
-    exit 1
-  fi
-  WORK_PROFILE="$(cd "$2" && pwd)"
-  if [ "$WORK_PROFILE" -ef "$HOME/.claude" ]; then
-    echo "ERROR: $2 is the personal profile; run this without --work-profile for it." >&2
-    exit 1
-  fi
-fi
 
 # WHICH MACHINE SERVES THE DASHBOARD. There is NO default: the values come
 # from deploy/local.env (gitignored; copy deploy/local.env.example) or from the
@@ -126,7 +102,7 @@ if [ -z "$MINI_TS_IP" ] || [ -z "$DASHBOARD_HOSTNAME" ]; then
 fi
 
 HOST="$(hostname -s 2>/dev/null || echo unknown)"
-CLAUDE_DIR="${WORK_PROFILE:-${HOME}/.claude}"
+CLAUDE_DIR="${HOME}/.claude"
 STATUSLINE="${CLAUDE_DIR}/statusline.sh"
 
 command -v jq >/dev/null || { echo "ERROR: jq not found. brew install jq" >&2; exit 1; }
@@ -140,17 +116,14 @@ else
   DASHBOARD_BASE="http://${MINI_TS_IP}:${DASHBOARD_PORT}"
   RL_DIR="${HOME}/.claude/projects/.claude-usage-ratelimits"
 fi
-[ -z "$WORK_PROFILE" ] || RL_DIR="${WORK_PROFILE}/projects/.claude-usage-ratelimits"
 HEARTBEAT_URL="${DASHBOARD_BASE}/api/heartbeat"
 ATTENTION_URL="${DASHBOARD_BASE}/api/attention"
 EVENT_URL="${DASHBOARD_BASE}/api/event"
 
 echo "Host: ${HOST}"
-if [ -z "$WORK_PROFILE" ]; then
 echo "  heartbeat  -> ${HEARTBEAT_URL}"
 echo "  attention  -> ${ATTENTION_URL}  (hook — printed, not installed)"
 echo "  events     -> ${EVENT_URL}      (hooks — printed, not installed)"
-fi
 echo "  ratelimits -> ${RL_DIR:-<repo default: data/ratelimits/>}"
 echo
 
@@ -182,7 +155,6 @@ HB_DST="${CLAUDE_DIR}/capture-session-heartbeat.sh"
 AT_DST="${CLAUDE_DIR}/capture-needs-attention.sh"
 EV_DST="${CLAUDE_DIR}/capture-hook-event.sh"
 
-if [ -z "$WORK_PROFILE" ]; then
 install_script "$RL_SRC" "$RL_DST" || true
 install_script "$HB_SRC" "$HB_DST" || true
 install_script "$EV_SRC" "$EV_DST" || true
@@ -192,7 +164,6 @@ install_script "$EV_SRC" "$EV_DST" || true
 # guard — re-running just re-points the link.
 install_script "$AT_SRC" "$AT_DST" || true
 echo "NOTE: those are SYMLINKS into ${REPO} — that checkout must stay where it is."
-fi
 
 # ---------------------------------------------------------------------------
 # Wire into the status line. Both lines go right after `input=$(cat)` (so $input
@@ -226,7 +197,7 @@ if [ ! -f "$STATUSLINE" ]; then
   echo "NOTE: no ${STATUSLINE} found. Create one that reads the status-line JSON, e.g.:" >&2
   echo "  input=\$(cat)" >&2
   echo "  ${RL_LINE}" >&2
-  [ -n "$WORK_PROFILE" ] || echo "  ${HB_LINE}" >&2
+  echo "  ${HB_LINE}" >&2
 fi
 
 if [ "$HAVE_STATUSLINE" = 1 ]; then
@@ -243,19 +214,6 @@ while [ -L "$STATUSLINE" ]; do
   esac
 done
 echo "Status line: ${STATUSLINE}"
-
-if [ -n "$WORK_PROFILE" ]; then
-  if [ "$STATUSLINE" -ef "${HOME}/.claude/statusline.sh" ]; then
-    echo "ERROR: that is the same file as the personal profile's status line. Give ${WORK_PROFILE} a copy of its own, without the agent-usage lines." >&2
-    exit 1
-  fi
-  # Matched on the profile's own dir name, so a line spelled with \$HOME passes.
-  if grep 'capture-ratelimits\.sh' "$STATUSLINE" | grep -v '^[[:space:]]*#' \
-    | grep -qvF "/$(basename "$WORK_PROFILE")/projects/.claude-usage-ratelimits"; then
-    echo "ERROR: ${STATUSLINE} already captures into another dir, so this account's limits reach the personal cards. Remove its capture-ratelimits.sh line and run this again." >&2
-    exit 1
-  fi
-fi
 
 backed_up=0
 backup_once() {
@@ -297,17 +255,12 @@ wire() {
 wire "capture-ratelimits.sh" \
   "# agent-usage: capture the rate-limit snapshot for the dashboard (backgrounded)." \
   "$RL_LINE"
-[ -n "$WORK_PROFILE" ] || wire "capture-session-heartbeat.sh" \
+wire "capture-session-heartbeat.sh" \
   "# agent-usage: send this session's live heartbeat to the dashboard (backgrounded)." \
   "$HB_LINE"
 
 [ "$backed_up" = 1 ] && echo "(backup of the previous status line saved alongside it)"
 fi  # HAVE_STATUSLINE
-
-if [ -n "$WORK_PROFILE" ]; then
-  echo "Done. ${CLAUDE_DIR}/settings.json must name this status line, not the personal one."
-  exit 0
-fi
 
 # ---------------------------------------------------------------------------
 # The needs-attention HOOK: printed, never applied.
