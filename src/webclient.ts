@@ -9122,6 +9122,11 @@ function repaintLive(): void {
   // would repaint a phone's panel at the DESKTOP default ten seconds after the
   // route render drew it folded, and the reader would watch every fan-out
   // spring open by itself.
+  //
+  // NOT WHILE A VIEW SWITCH LOADS (its payloads are null until it lands): the
+  // page still shows the old view, and `overviewProvider` already names the new
+  // one. The route render that ends the switch draws the held payload.
+  if (!summary) return;
   const panel = livePanelNode();
   if (liveNode?.isConnected) {
     // Since the panel became a scroll container in the top row (the 460px cap

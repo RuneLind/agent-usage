@@ -245,8 +245,14 @@ A Claude Code profile with its own config directory (`CLAUDE_CONFIG_DIR`, here
 reaches it. The installer only knows `~/.claude`; wire the profile by hand, with
 `CLAUDE_USAGE_ACCOUNT=work` on the heartbeat and event commands.
 
-**Upgrade the dashboard first.** A server older than the label ignores it and
-lists the sessions as personal.
+Two things have to be in place on the dashboard first:
+
+- **A server that knows the label.** An older one ignores it and lists the
+  sessions as personal.
+- **The profile's transcripts**, through an [`accountRoots`](./cross-machine.md#config)
+  entry. Work sessions are only listed in the **Claude work** view, and the switch
+  offers that view once the database holds work rows and `hiddenProviders` does not
+  hide it. Until then a labelled session is on `/api/live` and in no view.
 
 In the profile's own status line, after `input=$(cat)`:
 
@@ -254,15 +260,27 @@ In the profile's own status line, after `input=$(cat)`:
 printf '%s' "$input" | CLAUDE_USAGE_ACCOUNT=work CLAUDE_USAGE_HEARTBEAT_URL="http://<dashboard>:8787/api/heartbeat" "/ABS/PATH/scripts/capture-session-heartbeat.sh" >/dev/null 2>&1 &
 ```
 
-In its `settings.json`, add the ten event registrations and the `Notification`
-one beside the hooks already there. The event command is:
+Its `settings.json` needs the ten event hooks and the `Notification` one. This
+writes a copy with them added after the hooks already there. Run it once, since a
+second run adds them again:
 
 ```bash
-CLAUDE_USAGE_ACCOUNT=work CLAUDE_USAGE_EVENT_URL="http://<dashboard>:8787/api/event" '/ABS/PATH/scripts/capture-hook-event.sh'
+SETTINGS="$HOME/.claude-work/settings.json"
+BASE="http://<dashboard>:8787"
+SCRIPTS="/ABS/PATH/scripts"
+jq --arg ev "CLAUDE_USAGE_ACCOUNT=work CLAUDE_USAGE_EVENT_URL=\"$BASE/api/event\" '$SCRIPTS/capture-hook-event.sh'" \
+   --arg attn "CLAUDE_USAGE_ATTENTION_URL=\"$BASE/api/attention\" '$SCRIPTS/capture-needs-attention.sh'" '
+  def hook($matcher; $command): [{matcher: $matcher, hooks: [{type: "command", command: $command}]}];
+  reduce ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
+          "Stop", "SubagentStop", "SessionEnd", "PreCompact", "PostCompact") as $name
+    (.; .hooks[$name] += hook(""; $ev))
+  | .hooks.Notification += hook("permission_prompt|idle_prompt|agent_needs_input|worker_permission_prompt|elicitation_dialog|elicitation_url_dialog"; $attn)
+' "$SETTINGS" > "$SETTINGS.new"
 ```
 
-The `Notification` command needs no label: a stamp only marks a row the other two
-already created.
+Compare the two files, then move the copy into place. Running sessions pick it up
+at once. The `Notification` command needs no label: a stamp only marks a row the
+other two already created.
 
 - **No label means personal.** The server accepts `work` and `personal`, and
   reads anything else as no label.

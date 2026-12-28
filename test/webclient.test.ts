@@ -1444,6 +1444,40 @@ describe("the client's entry seam", () => {
       }
     });
 
+    test("a live poll during a switch leaves the panel on the view still drawn", async () => {
+      const held = API["/api/live"];
+      const at = (ms: number, ...s: LiveSession[]) =>
+        (API["/api/live"] = { ...live(s), generatedAt: new Date(Date.now() + ms).toISOString() });
+      const rows = () =>
+        [...document.querySelectorAll<HTMLElement>(".live-row[data-session]")].map((r) => r.dataset.session);
+      const title = () => document.querySelector(".live-panel h2")?.textContent;
+      const mine = session({ sessionId: "mine", corpus: "claude" });
+      const work = session({ sessionId: "work-1", corpus: "claude-work" });
+      const slow = deferred();
+      try {
+        at(120_000, mine, work);
+        tickFns.get(10_000)!();
+        await settle(() => rows().includes("mine"));
+        gate = (u) => (u.pathname === "/api/summary" ? slow.promise : undefined);
+        viewButton("Claude work")!.click();
+        await pause();
+        at(130_000, mine, work);
+        asked = [];
+        tickFns.get(10_000)!();
+        await settle(() => asked.includes("/api/live"));
+        await pause();
+        expect(asked).toContain("/api/live");
+        expect(heading()).toBe("Usage limits");
+        expect([title(), rows()]).toEqual(["Live sessions", ["mine"]]);
+        slow.resolve();
+        await settle(() => heading() === "Usage limits · Claude work");
+        expect([title(), rows()]).toEqual(["Live sessions · Claude work", ["work-1"]]);
+      } finally {
+        slow.resolve();
+        API["/api/live"] = held;
+      }
+    });
+
     test("a host with all three kinds of rows offers all three views", async () => {
       present = ["claude", "claude-work", "opencode"];
       tickFns.get(60_000)!();

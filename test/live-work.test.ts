@@ -2,10 +2,10 @@
 // keeps it, and what `/api/live` says about it.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { parseHookEvent } from "../src/events";
+import { HOOK_EVENTS, parseHookEvent } from "../src/events";
 import { HeartbeatStore, parseHeartbeat } from "../src/heartbeat";
 import { liveForView, type Live, type LiveSession } from "../src/liveview";
 import { startServer, type RunningServer } from "../src/server";
@@ -137,4 +137,38 @@ describe("GET /api/live", () => {
     expect(rows.get("hooked")!.corpus).toBe("claude-work");
     expect(rows.get("plain")!.corpus).toBe("claude");
   });
+});
+
+test("the documented settings.json command adds the hooks beside the ones already there", async () => {
+  const doc = readFileSync(join(import.meta.dir, "..", "docs", "live-hooks.md"), "utf8");
+  const section = doc.split("## A second profile")[1]!.split("\n## ")[0]!;
+  const script = [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1]!).find((b) => b.includes("settings.json"));
+  expect(script).toContain("jq");
+  const home = mkdtempSync(join(dir, "home-"));
+  mkdirSync(join(home, ".claude-work"));
+  const file = join(home, ".claude-work", "settings.json");
+  const guard = { matcher: "Bash", hooks: [{ type: "command", command: "guard.sh" }] };
+  writeFileSync(file, JSON.stringify({ model: "m", hooks: { PreToolUse: [guard] } }));
+
+  const run = Bun.spawnSync({
+    cmd: ["/bin/bash", "-c", script!],
+    env: { HOME: home, PATH: process.env.PATH ?? "" },
+  });
+  expect(run.exitCode).toBe(0);
+  const out = JSON.parse(readFileSync(`${file}.new`, "utf8"));
+  expect(out.model).toBe("m");
+  expect(out.hooks.PreToolUse[0]).toEqual(guard);
+  expect(Object.keys(out.hooks).sort()).toEqual([...HOOK_EVENTS, "Notification"].sort());
+  for (const name of HOOK_EVENTS) {
+    const added = out.hooks[name].at(-1);
+    expect(added.matcher).toBe("");
+    expect(added.hooks[0].command).toMatch(
+      /^CLAUDE_USAGE_ACCOUNT=work CLAUDE_USAGE_EVENT_URL="[^"]+\/api\/event" '[^']+\/capture-hook-event\.sh'$/,
+    );
+  }
+  const note = out.hooks.Notification[0];
+  // The same matcher the script's own header gives.
+  const header = readFileSync(join(import.meta.dir, "..", "scripts", "capture-needs-attention.sh"), "utf8");
+  expect(header).toContain(`"matcher": "${note.matcher}"`);
+  expect(note.hooks[0].command).toContain("/api/attention");
 });
