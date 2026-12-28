@@ -716,7 +716,6 @@ export class UsageScanner {
     const ledgerKeys = this.pipelineEventStore.knownRepoKeys?.() ?? [];
     // Runs still waiting for their meta file (v26) — see `refillReviewRunMeta`.
     const awaitingMeta = this.reviewRunStore.agentsAwaitingMeta?.() ?? new Set<string>();
-    const cwdsOf = memoizedStartCwds();
     for (const r of roots) {
       const cfg: RootConfig = typeof r === "string" ? { dir: r } : r;
       const files = [...walkJsonl(cfg.dir)];
@@ -746,7 +745,7 @@ export class UsageScanner {
         const prepassStart = performance.now();
         // The walk is ~90-120 ms of the warm pre-pass, more than its stat pass:
         // hand it the list `scan` already materialised instead of walking twice.
-        isProjectRoot = remoteProjectRoot(hostStartCwds(cfg, roots, (dir) => cwdsOf(dir, dir === cfg.dir ? files : undefined)));
+        isProjectRoot = remoteProjectRoot(collectStartCwds(cfg.dir, files));
         this.prepassMs += performance.now() - prepassStart;
       }
       const isKnownRepo = knownRepoTest(cfg, isProjectRoot, ledgerKeys);
@@ -1578,34 +1577,6 @@ export function collectStartCwds(
   primedRoots.add(root);
   lastPassByRoot.set(root, walked);
   return cwds;
-}
-
-/** `collectStartCwds`, once per tree for the life of the returned function. */
-export function memoizedStartCwds(): typeof collectStartCwds {
-  const seen = new Map<string, Set<string>>();
-  return (dir, files) => {
-    const cwds = seen.get(dir) ?? collectStartCwds(dir, files);
-    seen.set(dir, cwds);
-    return cwds;
-  };
-}
-
-/**
- * The start cwds of every remote tree from `root`'s machine. One machine has one
- * filesystem, so a directory must get the same project name in its personal and
- * its work tree, whichever of them holds the session that started there.
- */
-export function hostStartCwds(
-  root: RootConfig,
-  roots: Iterable<string | RootConfig>,
-  cwdsOf: (dir: string) => Set<string>,
-): Set<string> {
-  const out = new Set(cwdsOf(root.dir));
-  for (const r of roots) {
-    if (typeof r === "string" || !r.remote || r.host !== root.host || r.dir === root.dir) continue;
-    for (const cwd of cwdsOf(r.dir)) out.add(cwd);
-  }
-  return out;
 }
 
 /**

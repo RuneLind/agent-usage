@@ -75,7 +75,7 @@ import {
   type MessageTextRecord,
   type ParseContext,
 } from "../src/parse";
-import { hostStartCwds, knownRepoTest, memoizedStartCwds, projectDirName, walkJsonl, type RootConfig } from "../src/scan";
+import { collectStartCwds, knownRepoTest, projectDirName, walkJsonl, type RootConfig } from "../src/scan";
 import { remoteProjectRoot, type IsProjectRoot } from "../src/project";
 import { gitProjectRoot } from "../src/projectroot";
 import { applyDefaultJiraKeyPrefixes, loadConfig, type SyncConfig } from "../src/config";
@@ -171,10 +171,9 @@ export interface CollectOptions {
 export function collectFiles(roots: RootConfig[], opts: CollectOptions = {}): PendingFile[] {
   assertRootsExist(roots);
   const out: PendingFile[] = [];
-  const cwdsOf = memoizedStartCwds();
   for (const root of roots) {
     const isProjectRoot: IsProjectRoot = root.remote
-      ? remoteProjectRoot(hostStartCwds(root, roots, cwdsOf))
+      ? remoteProjectRoot(collectStartCwds(root.dir))
       : gitProjectRoot;
     const isKnownRepo = knownRepoTest(root, isProjectRoot, opts.knownRepoKeys);
     for (const file of walkJsonl(root.dir)) {

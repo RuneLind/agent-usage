@@ -289,21 +289,6 @@ function transcript(root: string, id: string, cwds: string[]): void {
   writeFileSync(join(root, "p", `${id}.jsonl`), lines.join("\n") + "\n");
 }
 
-test("two trees from one machine give the same directory one project name", () => {
-  const [a, b] = [join(dir, "a"), join(dir, "b")];
-  transcript(a, "own", ["/x/repo", "/x/repo/sub"]);
-  transcript(b, "work", ["/x/home", "/x/repo/sub"]);
-  const s = newStore();
-  new UsageScanner({ rows: s }).scan([
-    { dir: a, host: "macpro", remote: true },
-    { dir: b, host: "macpro", remote: true, account: "work" },
-  ]);
-  const project = (id: string) =>
-    (s.db.query("SELECT project AS p FROM messages WHERE message_id = ?").get(id) as { p: string }).p;
-  expect(project("own-1")).toBe("/x/repo");
-  expect(project("work-1")).toBe("/x/repo");
-});
-
 test("a repo used only from a local work tree still gets its repoPaths entry", () => {
   const work = join(dir, "work");
   const [mine, laptops] = [join(dir, "wrepo"), join(dir, "laptop-repo")];
