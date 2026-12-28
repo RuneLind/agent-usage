@@ -47,7 +47,6 @@
 import { Database } from "bun:sqlite";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
-import { pathToFileURL } from "node:url";
 import type { UsageRow } from "./parse";
 import { normalizeProject, type IsProjectRoot } from "./project";
 import {
@@ -150,23 +149,20 @@ export function opencodeSourceFile(dbPath: string): string {
  * mid-write; a read-only handle is the only thing that makes a bug in here
  * incapable of damaging it.
  *
- * `pathToFileURL`, NOT string interpolation. A `file:` URI is a URI: in
- * `file:/some/db#1?mode=ro` the `#` starts a fragment, so SQLite would silently
- * open `/some/db` — a DIFFERENT, truncated path — with `mode=ro` never applied,
- * and `%` would be read as a percent-escape. Both characters are legal in a
- * macOS path. `pathToFileURL` percent-encodes them.
+ * A PLAIN PATH WITH `readonly`, not a `file:…?mode=ro` URI: bun's bundled Linux
+ * SQLite does not read a filename as a URI, so that form opened nothing there
+ * (measured on bun 1.3.14; macOS's system SQLite accepts it). A path also needs
+ * no escaping of `#` or `%`.
  *
- * WAL SIDECARS. A read-only open of a WAL database needs its `-wal`/`-shm`
- * companions to be present and readable; without them SQLite fails with a bare
- * "unable to open database file" that names nothing. Rethrowing with the path
- * and the reason is the whole handling this PR does — deciding when to retry, or
- * to fall back to `immutable=1`, belongs to the wiring PR that owns the cadence.
+ * WAL SIDECARS. On macOS a read-only open of a WAL database fails with a bare
+ * "unable to open database file" when its `-wal`/`-shm` are gone; on Linux it
+ * creates them if the directory is writable. Rethrowing with the path and the
+ * reason is the whole handling here; retrying is the caller's decision.
  */
 export function openOpencodeDb(dbPath: string): Database {
-  const uri = `${pathToFileURL(dbPath).href}?mode=ro`;
   let db: Database | null = null;
   try {
-    db = new Database(uri);
+    db = new Database(dbPath, { readonly: true });
     // `bun:sqlite` OPENS LAZILY (measured): the constructor returns a handle for
     // a database that has not been touched, and the failure arrives at the first
     // statement instead. Without forcing it here, every open error would escape
@@ -506,8 +502,8 @@ export function isForkCopy(messageCreated: number, sessionCreated: unknown): boo
 /**
  * Read opencode usage rows out of `dbPath`.
  *
- * OPENED READ-ONLY through `openOpencodeDb` — see there for why the URI is
- * built rather than interpolated, and what a missing WAL sidecar reports.
+ * OPENED READ-ONLY through `openOpencodeDb` — see there for why it is a
+ * plain path and not a URI, and what a missing WAL sidecar reports.
  * (Verified against the live WAL database with opencode running; a
  * `CREATE TABLE` on that handle fails with "attempt to write a readonly
  * database", which `test/opencode-ingest.test.ts` pins THROUGH THE HELPER.)

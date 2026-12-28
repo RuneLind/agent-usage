@@ -560,7 +560,7 @@ describe("opencode reader", () => {
       expect(r.agentId).toBeNull();
     }
     // No emitted session id is a child session.
-    const db = new Database(`file:${dbPath}?mode=ro`);
+    const db = new Database(dbPath, { readonly: true });
     const children = new Set(
       (db.query("SELECT id FROM session WHERE parent_id IS NOT NULL").all() as {
         id: string;
@@ -901,8 +901,8 @@ describe("opencode reader", () => {
 
     // THE HELPER, not a handle this test opens for itself: `openOpencodeDb` is
     // the one place `readOpencodeUsage` gets its connection from, so asserting on
-    // it asserts on the reader. A test that builds its own `?mode=ro` handle and
-    // finds it read-only proves only that bun honours `mode=ro`.
+    // it asserts on the reader. A test that builds its own read-only handle
+    // proves only that bun honours the flag.
     const db = openOpencodeDb(dbPath);
     expect(() => db.exec("CREATE TABLE probe (a)")).toThrow(/readonly/i);
     expect(() => db.exec("DELETE FROM message")).toThrow(/readonly/i);
@@ -913,16 +913,15 @@ describe("opencode reader", () => {
   });
 
   test("a '#' or '%' in the path does not open a different database", () => {
-    // `file:${path}?mode=ro` is a URI, so `#` starts a FRAGMENT: SQLite would
-    // open the truncated path before the `#` and never see `mode=ro`. Both
-    // characters are legal in a macOS path.
+    // Were the path ever passed as a `file:` URI, `#` would start a FRAGMENT and
+    // `%` an escape. Both characters are legal in a path.
     for (const name of ["od#1.db", "od%2e.db", "od with space.db"]) {
       const weird = join(dir, name);
       writeFileSync(weird, readFileSync(dbPath));
       const { rows } = readOpencodeUsage(weird, { host: "macpro", isProjectRoot: FIXTURE_ROOTS });
       expect(rows).toHaveLength(EMITTED_IN_ORDER.length);
       expect(rows.map((r) => r.sourceFile)).toEqual(rows.map(() => weird));
-      // Still read-only on the escaped URI — the query string survived the escape.
+      // Still read-only on such a path.
       const db = openOpencodeDb(weird);
       expect(() => db.exec("CREATE TABLE probe (a)")).toThrow(/readonly/i);
       db.close();
@@ -930,7 +929,7 @@ describe("opencode reader", () => {
   });
 
   test("a WAL database whose sidecars are gone reports the path and the reason", () => {
-    // A read-only open cannot create the -wal/-shm files it needs, and SQLite's
+    // On macOS a read-only open cannot create the -wal/-shm it needs, and SQLite's
     // own message ("unable to open database file") names neither the file nor
     // the cause. PR 3 owns the cadence question; PR 2 owes a diagnosable error.
     const wal = join(dir, "wal.db");
@@ -951,6 +950,11 @@ describe("opencode reader", () => {
     expect(existsSync(`${wal}-wal`)).toBe(false);
     expect(existsSync(`${wal}-shm`)).toBe(false);
 
+    if (process.platform !== "darwin") {
+      // Linux's SQLite creates the sidecars itself, so the read just works.
+      expect(readOpencodeUsage(wal, { host: "macpro" }).rows).toEqual([]);
+      return;
+    }
     expect(() => readOpencodeUsage(wal, { host: "macpro" })).toThrow(
       /cannot open the opencode database read-only at .*wal\.db/,
     );

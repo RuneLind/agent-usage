@@ -17,6 +17,7 @@ import {
   chmodSync,
   mkdtempSync,
   readdirSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -173,6 +174,17 @@ describe("reap-sessions.sh judges the registry", () => {
     const d = registry({ "reused": entry(2, { start: "Sat Jul 5 09:00:00 2026" }) });
     const got = await pass(d, { alive: [2], pgrepStatus: 1 });
     expect(got.reaped).toEqual(["reused"]);
+  });
+
+  test("an entry rewritten during the POST survives, even with the same identity", async () => {
+    const d = registry({ "resumed": entry(1) });
+    const path = join(d, "resumed");
+    const minuteAgo = new Date(Date.now() - 60_000); // recent enough for the age sweep
+    utimesSync(path, minuteAgo, minuteAgo);
+    const got = await pass(d, {}, undefined, {}, () => writeFileSync(path, entry(1)));
+    expect(got.reaped).toEqual(["resumed"]);
+    expect(readdirSync(d)).toEqual(["resumed"]);
+    expect(got.reports[0]).toMatchObject({ examined: 1, reaped: 0 });
   });
 
 });

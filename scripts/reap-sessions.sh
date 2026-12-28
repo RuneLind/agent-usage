@@ -176,6 +176,12 @@ read_entry() {
   case "$boot" in *[!0-9]*) boot="" ;; esac
 }
 
+# A file's mtime in whole seconds. GNU first: GNU `stat -f` prints file-SYSTEM
+# facts with a changing free-block count; BSD `stat` just refuses `-c`.
+entry_mtime() {
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true
+}
+
 # A MISSING REGISTRY DIR IS A CLEAN PASS, NOT A SILENT ONE. The script used to
 # `exit 0` here, before the report at the bottom — so a host where the hooks were
 # never pasted, or where `~/.local/state` was wiped, looked EXACTLY like a host
@@ -392,7 +398,7 @@ for sid in $stale_ids $dead_ids; do
       break
     fi
   done
-  mtime_before="$(stat -f %m "$path" 2>/dev/null || true)"
+  mtime_before="$(entry_mtime "$path")"
   resp="$(curl -s -w '\n%{http_code}' --max-time 3 \
     -X POST -H 'content-type: application/json' \
     --data-binary "$body" "$EVENT_URL" 2>/dev/null || true)"
@@ -423,7 +429,7 @@ for sid in $stale_ids $dead_ids; do
   # rewrite during the POST, but `%m` is whole seconds, and a rewrite between
   # pass 1 and the POST predates `mtime_before`; so the entry must also still
   # parse to the identity pass 1 judged. Same re-check as src/reaper.ts.
-  mtime_now="$(stat -f %m "$path" 2>/dev/null || true)"
+  mtime_now="$(entry_mtime "$path")"
   [ "$mtime_now" = "$mtime_before" ] || continue
   if [ -f "$path" ]; then
     read_entry "$path"

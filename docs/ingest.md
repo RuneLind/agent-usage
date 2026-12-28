@@ -252,14 +252,13 @@ raw `example-laptop` from configless runs, a third label again. None of that is
 ambiguity about *which machine* — all three name this one — and the host guard
 still admits only the configured labels on any run that carries a config.
 
-- **Access.** Opened read-only through `openOpencodeDb`, which builds the URI with
-  `pathToFileURL(path).href + "?mode=ro"` rather than interpolating it — a `#` in
-  the path would otherwise start a URI *fragment* and silently open a different,
-  truncated file with `mode=ro` never applied. Both queries run in one deferred
+- **Access.** Opened read-only through `openOpencodeDb`, which passes a
+  plain path with `readonly: true`. A `file:…?mode=ro` URI is not an option:
+  bun's Linux SQLite does not read a filename as a URI. Both queries run in one deferred
   transaction so the rows and the watermark share a snapshot, and the transaction
   is closed with `ROLLBACK` (equivalent for a read, and it cannot mask an error
   raised inside).
-  A read-only open of a WAL database **needs its `-wal`/`-shm` sidecars**: without
+  On macOS a read-only open of a WAL database **needs its `-wal`/`-shm` sidecars**: without
   them SQLite fails with a bare `unable to open database file`, so the helper
   rethrows with the path and that reason. Deciding what an ingest should *do*
   about it — retry, skip the tick, fall back to `immutable=1` — is the wiring
@@ -416,7 +415,7 @@ still admits only the configured labels on any run that carries a config.
   watermark and re-reads a window already stored; the reverse order would skip
   what the crash interrupted, permanently.
 - **A source-side failure is a warning, not a fault.** An absent database, or one
-  that cannot be opened read-only (the state a cleanly-closed WAL database is in:
+  that cannot be opened read-only (on macOS, the state a cleanly-closed WAL database is in:
   SQLite wants to create the `-shm` and a read-only handle may not), reports
   `skipped` and leaves the watermark alone. It must not be able to take the
   Claude ingest down with it. There is **no `immutable=1` fallback** — it would

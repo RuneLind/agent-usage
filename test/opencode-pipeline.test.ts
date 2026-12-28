@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { closedPort } from "./closed-port";
@@ -652,6 +652,8 @@ describe("--rebuild and an opencode database it cannot read", () => {
     w.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     w.close();
     for (const sidecar of [`${walPath}-wal`, `${walPath}-shm`]) rmSync(sidecar, { force: true });
+    // Linux opens this state fine, so make the file unreadable there.
+    if (process.platform !== "darwin") chmodSync(walPath, 0);
     expect(() => readOpencodePipeline(walPath, { host: "macpro" })).toThrow(/-wal\/-shm sidecars/);
     const r = rebuildAgainst(walPath);
     expect(r.proc.exitCode).toBe(1);

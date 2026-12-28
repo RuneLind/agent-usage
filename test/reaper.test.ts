@@ -449,11 +449,12 @@ describe("the registry on disk", () => {
   test("a batched probe that ERRORS is unknown, never a host full of corpses", async () => {
     // Drives the real `/bin/ps` on this machine, because the behaviour being
     // guarded against is `ps`'s own: exit 1 with a complaint on stderr means the
-    // arguments were wrong, and exit 1 in silence means nothing matched.
+    // arguments were wrong, and exit 1 in silence means nothing matched. The pid
+    // is one both hosts refuse: Linux allows 999999, macOS does not.
     const { probePids } = await import("../src/reaper");
-    const errored = await probePids([1, 999999]);
+    const errored = await probePids([1, 99_999_999_999]);
     expect(errored.get(1)).toBe("unknown");
-    expect(errored.get(999999)).toBe("unknown");
+    expect(errored.get(99_999_999_999)).toBe("unknown");
     // ...while a genuine "no such process" in the same batch is still dead, and
     // a real one still resolves.
     const ok = await probePids([1, 99998]);

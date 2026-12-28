@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, readFileSync, rmSync, unlinkSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -512,6 +512,8 @@ describe("a source that is not readable", () => {
         /* already gone */
       }
     }
+    // Linux opens this state fine, so make the file unreadable there.
+    if (process.platform !== "darwin") chmodSync(wal, 0);
 
     const s = store();
     const warn: string[] = [];
