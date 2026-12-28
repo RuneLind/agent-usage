@@ -502,8 +502,8 @@ export function isForkCopy(messageCreated: number, sessionCreated: unknown): boo
 /**
  * Read opencode usage rows out of `dbPath`.
  *
- * OPENED READ-ONLY through `openOpencodeDb` — see there for why the URI is
- * built rather than interpolated, and what a missing WAL sidecar reports.
+ * OPENED READ-ONLY through `openOpencodeDb` — see there for why it is a
+ * plain path and not a URI, and what a missing WAL sidecar reports.
  * (Verified against the live WAL database with opencode running; a
  * `CREATE TABLE` on that handle fails with "attempt to write a readonly
  * database", which `test/opencode-ingest.test.ts` pins THROUGH THE HELPER.)

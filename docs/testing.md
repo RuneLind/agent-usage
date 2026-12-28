@@ -131,8 +131,8 @@ date and the command are the claim, and the numbers are only what they read on
 that date.) All jobs
 carry a 15-minute timeout (the default is 360) and the workflow cancels
 superseded runs on the same ref. `typecheck + test` is `bun install
---frozen-lockfile` → a `jq` assertion → `tsc --noEmit` → the desktop Python
-tests → `bun test`; the assertion is there because the
+--frozen-lockfile` → a `jq` assertion → `lsof` if the image lacks it →
+`tsc --noEmit` → the desktop Python tests → `bun test`; the assertion is there because the
 capture-script suites spawn the real scripts, which exit 0 *in silence* without
 jq, so their happy paths would pass on a bodyless POST. `shellcheck + plutil` is a single
 **`make lint-shell LINT_STRICT=1`**.

@@ -183,8 +183,8 @@ export interface OpencodeIngestOptions {
  *
  *   - the file is absent (a config carried between machines; opencode not
  *     installed here);
- *   - the file is present but cannot be opened READ-ONLY, which is the state a
- *     cleanly-closed WAL database is in: SQLite needs to create the `-shm` to
+ *   - the file is present but cannot be opened READ-ONLY, which on macOS is the
+ *     state a cleanly-closed WAL database is in: SQLite needs to create the `-shm` to
  *     recover the header, and a read-only handle may not. Measured in PR 2's
  *     tests, and it is not a corruption — the next open while opencode is
  *     running succeeds.

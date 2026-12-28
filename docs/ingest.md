@@ -415,7 +415,7 @@ still admits only the configured labels on any run that carries a config.
   watermark and re-reads a window already stored; the reverse order would skip
   what the crash interrupted, permanently.
 - **A source-side failure is a warning, not a fault.** An absent database, or one
-  that cannot be opened read-only (the state a cleanly-closed WAL database is in:
+  that cannot be opened read-only (on macOS, the state a cleanly-closed WAL database is in:
   SQLite wants to create the `-shm` and a read-only handle may not), reports
   `skipped` and leaves the watermark alone. It must not be able to take the
   Claude ingest down with it. There is **no `immutable=1` fallback** — it would
