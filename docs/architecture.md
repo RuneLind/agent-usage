@@ -170,6 +170,26 @@ Three of these are worth knowing without reading the code:
   treated it as foreign.) `seq` stays blind — it counts rows this process wrote,
   whatever they are, and nothing invalidates on it.
 
+### The subscription dimension
+
+`messages.corpus` (migration 22) splits Claude spend by the subscription that
+paid: `claude` for the personal account, `claude-work` for the work one, and the
+provider itself for everything else (`corpusOf`, `src/providers.ts`). A row gets
+it from the root it was scanned under ([`accountRoots`](./cross-machine.md#config)).
+
+| Reads | Column | So they see |
+|---|---|---|
+| provider-parameterised | `corpus = ?` | one subscription; the personal one by default |
+| `messageCountBetween`, `firstMessageIso`, `lastMessageByHost`, `metricsRows` | `corpus = 'claude'` | the personal subscription, whose quota, freshness and counters they serve |
+| every other claude-only read | `provider = 'claude'` | both: plans, the pipeline ledger, search and the drill-down |
+
+A parameterised read given a session id (`agentTypeTotals`, `tagTotals`,
+`sessionUsageBetween`) matches on `provider` instead: a session is one session
+whoever paid. The stored value is first-seen-wins, so a transcript copied into
+the other profile does not move spend that was already billed. Correcting a root
+that was ingested under the wrong account therefore takes an `UPDATE`, not a
+re-read.
+
 ### The ad-hoc SQL views
 
 `day_totals` / `project_totals` are **claude-only**; `day_totals_all` /

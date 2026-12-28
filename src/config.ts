@@ -12,7 +12,14 @@ import { homedir } from "node:os";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { repoKeyResolver } from "./pipeline-ledger";
-import { DEFAULT_PROVIDER, isProvider, PROVIDERS } from "./providers";
+import {
+  CLAUDE_ACCOUNTS,
+  type ClaudeAccount,
+  DEFAULT_PROVIDER,
+  isClaudeAccount,
+  isProvider,
+  PROVIDERS,
+} from "./providers";
 import { parseAuthority } from "./hostcheck";
 import type { RootConfig } from "./scan";
 import { shortHostname } from "./store";
@@ -124,6 +131,15 @@ export interface RemoteConfig {
   root?: string;
 }
 
+/** A transcript tree billed to another Claude subscription (`accountRoots`). */
+export interface AccountRootConfig {
+  account: ClaudeAccount;
+  /** The machine that produced it: `localHost` or a `remotes[].host`. */
+  host: string;
+  /** The tree, absolute after `loadConfig`. Never inside another root. */
+  root: string;
+}
+
 /** Parsed sync config. */
 export interface SyncConfig {
   /**
@@ -207,6 +223,12 @@ export interface SyncConfig {
   localHost?: string;
   /** Remote machines to pull + ingest. */
   remotes: RemoteConfig[];
+  /**
+   * Trees billed to a subscription other than the personal one, e.g. a synced
+   * `~/.claude-work/projects`. Separate from `remotes` because that list is one
+   * entry per HOST, and this is a second tree from a host already in it.
+   */
+  accountRoots?: AccountRootConfig[];
   /**
    * Calibration for the estimated Fable-5 weekly limit (dashboard only): the
    * dollar consumption (in this dashboard's list-price units) that equals 100%
@@ -912,6 +934,29 @@ export function parseConfig(text: string): SyncConfig {
     seen.add(r.host);
   }
 
+  if (o.accountRoots !== undefined && !Array.isArray(o.accountRoots)) {
+    throw new Error("config.accountRoots must be an array");
+  }
+  const accountRoots = ((o.accountRoots as unknown[]) ?? []).map((r, i): AccountRootConfig => {
+    const at = `config.accountRoots[${i}]`;
+    if (!r || typeof r !== "object") throw new Error(`${at} must be an object`);
+    const { account, host, root } = r as Record<string, unknown>;
+    if (!isClaudeAccount(account) || account === "personal") {
+      const names = CLAUDE_ACCOUNTS.filter((a) => a !== "personal").join(", ");
+      throw new Error(`${at}.account must be one of: ${names}`);
+    }
+    if (typeof host !== "string" || !host) {
+      throw new Error(`${at}.host is required (non-empty string)`);
+    }
+    if (host !== (o.localHost ?? shortHostname()) && !seen.has(host)) {
+      throw new Error(`${at}.host "${host}" is neither localHost nor any remotes[].host`);
+    }
+    if (typeof root !== "string" || !root) {
+      throw new Error(`${at}.root is required (non-empty string)`);
+    }
+    return { account, host, root };
+  });
+
   // An alias may only usefully point at a host label the rest of the dashboard
   // uses — `localHost` or a remote's `host`. Pointing it anywhere else (the
   // example file's `"mini"` copied onto a machine whose localHost is `"mac"`)
@@ -948,6 +993,7 @@ export function parseConfig(text: string): SyncConfig {
       | undefined,
     localHost: o.localHost as string | undefined,
     remotes,
+    ...(accountRoots.length ? { accountRoots } : {}),
     fableWeeklyBudgetUSD: o.fableWeeklyBudgetUSD as number | undefined,
     fableWeeklyOffsetUSD: o.fableWeeklyOffsetUSD as number | undefined,
     weeklyWindowStartISO: o.weeklyWindowStartISO as string | undefined,
@@ -992,6 +1038,15 @@ export function parseConfig(text: string): SyncConfig {
  */
 export function absolutizeConfig(cfg: SyncConfig, baseDir: string): SyncConfig {
   const abs = (p: string) => (isAbsolute(p) ? p : join(baseDir, p));
+  const remotes = cfg.remotes.map((r) => ({
+    ...r,
+    root: abs(r.root ?? `data/remote/${r.host}`),
+  }));
+  const accountRoots = cfg.accountRoots?.map((r) => ({ ...r, root: abs(r.root) }));
+  assertSeparateAccountRoots(accountRoots ?? [], [
+    abs(localRootDir(cfg)),
+    ...remotes.map((r) => r.root),
+  ]);
   return {
     ...cfg,
     baseDir,
@@ -1008,11 +1063,25 @@ export function absolutizeConfig(cfg: SyncConfig, baseDir: string): SyncConfig {
           ? abs(cfg.opencodeDb)
           : { ...cfg.opencodeDb, path: abs(cfg.opencodeDb.path) },
     planDir: cfg.planDir === undefined ? undefined : abs(cfg.planDir),
-    remotes: cfg.remotes.map((r) => ({
-      ...r,
-      root: abs(r.root ?? `data/remote/${r.host}`),
-    })),
+    remotes,
+    ...(accountRoots ? { accountRoots } : {}),
   };
+}
+
+/**
+ * Refuse an account root that contains, equals or sits inside another root. The
+ * outer scan would read the same files as the other subscription, and a synced
+ * outer root is mirrored with `rsync --delete`, which would erase the inner one.
+ */
+function assertSeparateAccountRoots(accountRoots: AccountRootConfig[], others: string[]): void {
+  const inside = (a: string, b: string) => `${resolve(a)}/`.startsWith(`${resolve(b)}/`);
+  accountRoots.forEach((r, i) => {
+    for (const o of [...others, ...accountRoots.slice(0, i).map((x) => x.root)]) {
+      if (inside(r.root, o) || inside(o, r.root)) {
+        throw new Error(`config.accountRoots[${i}].root "${r.root}" overlaps the root "${o}"`);
+      }
+    }
+  });
 }
 
 /**
@@ -1110,6 +1179,10 @@ export function rootsFromConfig(cfg: SyncConfig): RootConfig[] {
   ];
   for (const r of cfg.remotes) {
     roots.push({ dir: remoteRootDir(r), host: r.host, remote: true, ...known });
+  }
+  for (const r of cfg.accountRoots ?? []) {
+    const remote = r.host !== roots[0]!.host;
+    roots.push({ dir: r.root, host: r.host, account: r.account, ...(remote ? { remote } : {}), ...known });
   }
   return roots;
 }

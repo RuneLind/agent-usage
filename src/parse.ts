@@ -2,6 +2,7 @@
 // row, or null when the line carries no billable usage.
 
 import { normalizeProject, type IsProjectRoot } from "./project";
+import type { ClaudeAccount } from "./providers";
 
 /** A single de-duplicated usage record — one row per de-duplicated message. */
 export interface UsageRow {
@@ -51,6 +52,8 @@ export interface UsageRow {
    * (see `SqliteStoreOptions.knownHosts`).
    */
   provider?: string;
+  /** Subscription the root is billed to; absent means personal. See `corpusOf`. */
+  account?: ClaudeAccount;
 }
 
 /**

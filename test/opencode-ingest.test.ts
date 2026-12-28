@@ -977,8 +977,8 @@ describe("opencode rows against the real store", () => {
       `INSERT INTO messages
          (message_id, request_id, timestamp, local_date, model, provider, host,
           project, session_id, source_file,
-          input, output, cache_read, cache_write_5m, cache_write_1h, agent_id)
-       VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          input, output, cache_read, cache_write_5m, cache_write_1h, agent_id, corpus)
+       VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const r of rows) {
       stmt.run(
@@ -997,6 +997,7 @@ describe("opencode rows against the real store", () => {
         r.cacheWrite5m,
         r.cacheWrite1h,
         r.agentId,
+        r.provider!,
       );
     }
 

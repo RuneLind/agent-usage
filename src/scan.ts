@@ -69,6 +69,7 @@ import {
 // a browser-safe leaf — see `projectroot.ts`.
 import { writeJsonAtomic } from "./jsonfile";
 import { gitProjectRoot } from "./projectroot";
+import type { ClaudeAccount } from "./providers";
 import { jsonlEntryTest } from "./walk";
 
 /**
@@ -98,6 +99,8 @@ export interface RootConfig {
   knownRepos?: ReadonlySet<string>;
   /** `ParseContext.repoKeyOf` for this root — `repoKeyResolver` of the derived `repoPaths`. */
   repoKeyOf?: (repo: string) => string;
+  /** Subscription every row under this root is billed to; absent means personal. */
+  account?: ClaudeAccount;
 }
 
 /**
@@ -747,7 +750,7 @@ export class UsageScanner {
       }
       const isKnownRepo = knownRepoTest(cfg, isProjectRoot, ledgerKeys);
       for (const file of files) {
-        this.scanFile(file, cfg.dir, isProjectRoot, cfg.host, isKnownRepo, cfg.repoKeyOf);
+        this.scanFile(file, cfg.dir, isProjectRoot, cfg.host, isKnownRepo, cfg.repoKeyOf, cfg.account);
       }
     }
   }
@@ -797,6 +800,7 @@ export class UsageScanner {
     host: string | undefined,
     isKnownRepo?: (path: string) => boolean,
     repoKeyOf?: (repo: string) => string,
+    account?: ClaudeAccount,
   ): void {
     let st;
     try {
@@ -1028,6 +1032,7 @@ export class UsageScanner {
       // store's upsert so it is applied uniformly by both the in-memory and
       // SQLite backends — see RowStore.
       if (row) {
+        if (account) row.account = account;
         this.rowStore.upsert(row);
         const tag = (kind: MessageTag["kind"], name: string) =>
           this.tagStore.upsertTag({

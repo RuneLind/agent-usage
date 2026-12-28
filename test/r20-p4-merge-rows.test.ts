@@ -93,7 +93,7 @@ describe("migration 21 and the merge_confirm upsert", () => {
   beforeEach(() => (dir = mkdtempSync(join(tmpdir(), "p4b-store-"))));
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  test("migration 21 adds merged_at and merged_at_approx to a database at 20, and is the last entry", () => {
+  test("migration 21 adds merged_at and merged_at_approx to a database at 20", () => {
     const path = join(dir, "u.db");
     new SqliteStore(path).close();
     const raw = new Database(path);
@@ -105,10 +105,9 @@ describe("migration 21 and the merge_confirm upsert", () => {
     const db = new Database(path);
     const cols = (db.query("PRAGMA table_info(merge_confirm)").all() as { name: string }[]).map((c) => c.name);
     expect(cols).toEqual(expect.arrayContaining(["merged_at", "merged_at_approx"]));
-    expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(21);
+    expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(SqliteStore.latestVersion());
     db.close();
     expect(SqliteStore.migrationNames()[20]).toBe("merge-confirm-merged-at");
-    expect(SqliteStore.latestVersion()).toBe(21);
   });
 });
 

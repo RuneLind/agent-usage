@@ -37,7 +37,7 @@ import {
   type ReviewRun,
   type SubagentMeta,
 } from "./pipeline-markers";
-import { DEFAULT_PROVIDER, PROVIDERS } from "./providers";
+import { corpusOf, DEFAULT_PROVIDER, PROVIDERS } from "./providers";
 import {
   CAMPAIGN_SKILL,
   type LedgerConfirm,
@@ -251,6 +251,13 @@ export const AGENT_DESCRIPTION_MAX_CHARS = 80;
  *     construction; the parameter is what the provider switch will re-point.
  *   * ALL-PROVIDERS — deliberately open, with the comment saying why.
  *
+ * TWO COLUMNS SINCE MIGRATION 22. `corpus` is the provider split by Claude
+ * subscription (`corpusOf`). The parameterised reads bind it, and so do the
+ * fixed reads behind the personal quota (`messageCountBetween`,
+ * `firstMessageIso`, `lastMessageByHost`, `metricsRows`). The other CLAUDE-ONLY
+ * reads keep `provider = 'claude'`, which means BOTH subscriptions: plans, the
+ * pipeline ledger, search and the drill-down follow the work, not who paid.
+ *
  * `docs/architecture.md` carries the vocabulary and the whole-file ruling table.
  *
  * THIS CONSTANT IS NOT THE SOURCE OF THE CLAUDE-ONLY SITES, and that is
@@ -399,6 +406,16 @@ CREATE INDEX IF NOT EXISTS idx_messages_host_timestamp ON messages(host, timesta
 `;
 
 /**
+ * The same two indexes since migration 22, which replaces the pair above:
+ * their covering reads scope on `corpus` now. `provider` stays as a last column
+ * on the first so `countByProvider` and `providersPresent` stay covered too.
+ */
+const CORPUS_INDEXES_SQL = `
+CREATE INDEX idx_messages_timestamp ON messages(timestamp, corpus, provider);
+CREATE INDEX idx_messages_host_timestamp ON messages(host, timestamp, corpus);
+`;
+
+/**
  * The two tables PR 1 of the wiki-provenance slate adds, spelled ONCE so
  * `SCHEMA` (a fresh database) and migration 12 (an existing one) cannot create
  * two different shapes. Same idiom as `TOTALS_VIEWS_SQL` / `HOT_INDEXES_SQL`.
@@ -534,6 +551,9 @@ CREATE TABLE IF NOT EXISTS messages (
   cache_write_5m INTEGER NOT NULL,
   cache_write_1h INTEGER NOT NULL,
   agent_id       TEXT,
+  -- What the overview and the quota cards scope on: the provider, or
+  -- claude-work for the work subscription (corpusOf in providers.ts).
+  corpus         TEXT    NOT NULL DEFAULT 'claude',
   PRIMARY KEY (message_id, request_id)
 );
 -- The two COVERING indexes (idx_messages_timestamp, idx_messages_host_timestamp)
@@ -997,11 +1017,11 @@ ${TOTALS_VIEWS_SQL}`;
  * every result-comparing test in this repo passes either way.
  */
 export const LAST_MESSAGE_BY_HOST_SQL = `SELECT host, MAX(timestamp) AS iso FROM messages
-          WHERE provider = 'claude' GROUP BY host`;
+          WHERE corpus = 'claude' GROUP BY host`;
 
 /** @see LAST_MESSAGE_BY_HOST_SQL — same guard, the `/api/limits` comparator. */
 export const MESSAGE_COUNT_BETWEEN_SQL = `SELECT COUNT(*) AS n FROM messages
-          WHERE provider = 'claude' AND timestamp >= ? AND timestamp < ?`;
+          WHERE corpus = 'claude' AND timestamp >= ? AND timestamp < ?`;
 
 /**
  * The five token columns plus the row count, SUMmed and aliased to the camelCase
@@ -2478,16 +2498,21 @@ export class SqliteStore
     // row whose provider was wrong is correctable by re-reading it, and no
     // branch of this statement can leave `provider` disagreeing with the row
     // body it was written from.
+    //
+    // CORPUS IS FIRST-SEEN-WINS within a provider, unlike `host`: a transcript
+    // copied into the other profile to be continued there re-offers messages the
+    // first subscription already paid for.
     this.upsertStmt = this.own(this.db.query(
       `INSERT INTO messages
          (message_id, request_id, timestamp, local_date, model, provider, host,
           project, session_id, source_file,
-          input, output, cache_read, cache_write_5m, cache_write_1h, agent_id)
+          input, output, cache_read, cache_write_5m, cache_write_1h, agent_id,
+          corpus)
        VALUES
          ($message_id, $request_id, $timestamp, $local_date, $model, $provider, $host,
           $project, $session_id, $source_file,
           $input, $output, $cache_read, $cache_write_5m, $cache_write_1h,
-          $agent_id)
+          $agent_id, $corpus)
        ON CONFLICT(message_id, request_id) DO UPDATE SET
          timestamp = excluded.timestamp,
          local_date = excluded.local_date,
@@ -2502,7 +2527,9 @@ export class SqliteStore
          cache_read = excluded.cache_read,
          cache_write_5m = excluded.cache_write_5m,
          cache_write_1h = excluded.cache_write_1h,
-         agent_id = COALESCE(excluded.agent_id, messages.agent_id)
+         agent_id = COALESCE(excluded.agent_id, messages.agent_id),
+         corpus = CASE WHEN messages.provider = excluded.provider
+                       THEN messages.corpus ELSE excluded.corpus END
        WHERE excluded.timestamp >= messages.timestamp`,
     ));
     // The WHERE guard skips the write when the merge changes nothing — every
@@ -3029,6 +3056,12 @@ export class SqliteStore
       name: "merge-confirm-merged-at",
       phase: "post-schema",
       run: (s) => s.migrateMergeConfirmMergedAt(),
+    },
+    {
+      version: 22,
+      name: "message-corpus",
+      phase: "post-schema",
+      run: (s) => s.migrateMessageCorpus(),
     },
   ];
 
@@ -3583,6 +3616,34 @@ export class SqliteStore
        DROP INDEX IF EXISTS idx_messages_host_timestamp;`,
     );
     this.db.exec(HOT_INDEXES_SQL);
+    return true;
+  }
+
+  /**
+   * Twenty-second upgrade: `messages.corpus`, which splits Claude spend by
+   * subscription. Every stored Claude row predates the work account, so the
+   * column default is right for them; only other providers' rows are rewritten.
+   *
+   * An ordinary column, not a generated one: SQLite does not treat an index
+   * over a generated column as covering, and the two indexes exist to cover.
+   */
+  private migrateMessageCorpus(): boolean {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      if (!this.hasColumn("messages", "corpus")) {
+        this.db.exec("ALTER TABLE messages ADD COLUMN corpus TEXT NOT NULL DEFAULT 'claude'");
+      }
+      this.db.exec(
+        `UPDATE messages SET corpus = provider WHERE provider <> 'claude' AND corpus = 'claude';
+         DROP INDEX IF EXISTS idx_messages_timestamp;
+         DROP INDEX IF EXISTS idx_messages_host_timestamp;`,
+      );
+      this.db.exec(CORPUS_INDEXES_SQL);
+      this.db.exec("COMMIT");
+    } catch (e) {
+      this.db.exec("ROLLBACK");
+      throw e;
+    }
     return true;
   }
 
@@ -4519,6 +4580,7 @@ export class SqliteStore
       $cache_write_5m: row.cacheWrite5m,
       $cache_write_1h: row.cacheWrite1h,
       $agent_id: row.agentId,
+      $corpus: corpusOf(provider, row.account),
     });
     // `changes` is 0 when the timestamp guard refused the write: nothing moved.
     if (this.dirtPreReads && written.changes > 0) {
@@ -6024,7 +6086,7 @@ export class SqliteStore
       .query(
         `SELECT ${groupCol} AS k, model,
                 ${TOKEN_SUM_SQL}
-         FROM messages WHERE provider = ?${where ? ` AND (${where})` : ""}
+         FROM messages WHERE corpus = ?${where ? ` AND (${where})` : ""}
          GROUP BY ${groupCol}, model`,
       )
       .all(...([provider, ...params] as never[])) as GroupRow[];
@@ -6053,7 +6115,7 @@ export class SqliteStore
       .query(
         `SELECT model AS k, model,
                 ${TOKEN_SUM_SQL}
-         FROM messages WHERE provider = ?
+         FROM messages WHERE corpus = ?
          GROUP BY model`,
       )
       .all(provider) as GroupRow[];
@@ -6154,7 +6216,9 @@ export class SqliteStore
     // a true answer, not a broken one.
     provider: string = DEFAULT_PROVIDER,
   ): AgentTypeTotals[] {
-    const clauses: string[] = ["m.provider = ?"];
+    // One session is one session whoever paid for it, so a session-scoped read
+    // takes the provider and the overview takes the corpus.
+    const clauses: string[] = [sessionId === undefined ? "m.corpus = ?" : "m.provider = ?"];
     const params: unknown[] = [provider];
     if (sinceIso) {
       clauses.push("m.timestamp >= ?");
@@ -6275,7 +6339,7 @@ export class SqliteStore
       // the outer WHERE rejects. So this predicate cannot change a result; it is
       // kept as the statement of intent for the arm, and dropping it would leave
       // the query correct by a coincidence of the join key rather than by design.
-      const clauses: string[] = [`m.provider = ${pHole}`];
+      const clauses: string[] = [`m.corpus = ${pHole}`];
       if (sinceHole) clauses.push(`m.timestamp >= ${sinceHole}`);
       sql = `WITH tagged (message_id, request_id, name) AS (
            SELECT message_id, request_id, name FROM message_tags WHERE kind = ?1
@@ -6284,7 +6348,7 @@ export class SqliteStore
            FROM messages m
            JOIN ${AGENT_LINK_LATEST} l
              ON l.agent_id = m.agent_id AND l.skill IS NOT NULL
-           WHERE ?2 = 'skill' AND m.provider = ${pHole}
+           WHERE ?2 = 'skill' AND m.corpus = ${pHole}
          )
          SELECT t.name AS k, m.model,
                 ${TOKEN_SUM_SQL_M}
@@ -8443,7 +8507,7 @@ export class SqliteStore
       .query(
         `SELECT project, model, host,
                 ${TOKEN_SUM_SQL}
-         FROM messages WHERE provider = 'claude' GROUP BY project, model, host`,
+         FROM messages WHERE corpus = 'claude' GROUP BY project, model, host`,
       )
       .all() as (Omit<GroupRow, "k"> & { project: string; host: string })[];
     return rows.map((r) => ({
@@ -8535,6 +8599,7 @@ export class SqliteStore
     where = "",
     params: unknown[] = [],
     provider: string = DEFAULT_PROVIDER,
+    scope: "corpus" | "provider" = "corpus",
   ): Totals {
     // PROVIDER-PARAMETERISED (default Claude) — the other base primitive, behind
     // `totalsForDate`, `totalsSince`, `usageSince`, `usageBetween` and
@@ -8544,7 +8609,7 @@ export class SqliteStore
       .query(
         `SELECT model,
                 ${TOKEN_SUM_SQL}
-         FROM messages WHERE provider = ?${where ? ` AND (${where})` : ""}
+         FROM messages WHERE ${scope} = ?${where ? ` AND (${where})` : ""}
          GROUP BY model`,
       )
       .all(...([provider, ...params] as never[])) as GroupRow[];
@@ -8711,7 +8776,7 @@ export class SqliteStore
     // corpora's starts — and it is a boundary, not a total, so no parameter
     // makes sense: the projection is Claude's, so the floor is Claude's.
     const r = this.db
-      .query("SELECT MIN(timestamp) AS t FROM messages WHERE provider = 'claude'")
+      .query("SELECT MIN(timestamp) AS t FROM messages WHERE corpus = 'claude'")
       .get() as {
       t: string | null;
     } | null;
@@ -8795,7 +8860,7 @@ export class SqliteStore
         `SELECT project, model,
                 ${TOKEN_SUM_SQL}
          FROM messages
-         WHERE provider = ? AND timestamp >= ? AND timestamp <= ?${project !== undefined ? " AND project = ?" : ""}
+         WHERE corpus = ? AND timestamp >= ? AND timestamp <= ?${project !== undefined ? " AND project = ?" : ""}
          GROUP BY project, model`,
       )
       .all(
@@ -8912,7 +8977,7 @@ export class SqliteStore
         `SELECT CAST((unixepoch(timestamp) - ?) / ? AS INTEGER) AS k, model,
                 ${TOKEN_SUM_SQL}
          FROM messages
-         WHERE provider = ? AND timestamp >= ? AND timestamp <= ?${project ? " AND project = ?" : ""}
+         WHERE corpus = ? AND timestamp >= ? AND timestamp <= ?${project ? " AND project = ?" : ""}
          GROUP BY k, model`,
       )
       .all(
@@ -9029,7 +9094,7 @@ export class SqliteStore
                 CASE WHEN agent_id IS NULL THEN 0 ELSE 1 END AS isAgent,
                 timestamp
          FROM messages
-         WHERE provider = ? AND timestamp >= ? AND timestamp <= ?
+         WHERE corpus = ? AND timestamp >= ? AND timestamp <= ?
            AND (session_id IS NOT NULL OR agent_id IS NOT NULL)
          ORDER BY timestamp`,
       )
@@ -9085,7 +9150,7 @@ export class SqliteStore
         `SELECT session_id AS session, (agent_id IS NULL) AS isMain, model,
                 ${TOKEN_SUM_SQL}
          FROM messages
-         WHERE provider = ? AND timestamp >= ? AND timestamp <= ?
+         WHERE corpus = ? AND timestamp >= ? AND timestamp <= ?
          GROUP BY session_id, isMain, model`,
       )
       .all(provider, sinceIso, untilIso) as (Omit<GroupRow, "k"> & {
@@ -9182,7 +9247,7 @@ export class SqliteStore
                 MAX(timestamp) AS lastActivity,
                 COUNT(DISTINCT session_id) AS sessionCount,
                 GROUP_CONCAT(DISTINCT host) AS hosts
-         FROM messages WHERE provider = ? GROUP BY project`,
+         FROM messages WHERE corpus = ? GROUP BY project`,
       )
       .all(provider) as {
       project: string;
@@ -9289,7 +9354,7 @@ export class SqliteStore
       "totalTokens" | "costUSD" | "messages"
     >
   > {
-    const clauses: string[] = ["provider = ?"];
+    const clauses: string[] = ["corpus = ?"];
     const params: unknown[] = [filter.provider ?? DEFAULT_PROVIDER];
     if (filter.from) {
       clauses.push("timestamp >= ?");
@@ -9359,7 +9424,7 @@ export class SqliteStore
       .query(
         `SELECT model,
                 ${TOKEN_SUM_SQL}
-         FROM messages WHERE provider = ?${andProject} GROUP BY model`,
+         FROM messages WHERE corpus = ?${andProject} GROUP BY model`,
       )
       .all(...(params as never[])) as GroupRow[];
     return rows
@@ -9783,6 +9848,7 @@ export class SqliteStore
       "session_id = ? AND timestamp >= ? AND timestamp < ?",
       [sessionId, fromIso, toIso],
       provider,
+      "provider",
     );
   }
 
@@ -10479,7 +10545,7 @@ export class SqliteStore
       params.push(filter.project);
     }
     if (filter.provider !== undefined) {
-      clauses.push("m.provider = ?");
+      clauses.push("m.corpus = ?");
       params.push(filter.provider);
     }
     const where = clauses.join(" AND ");

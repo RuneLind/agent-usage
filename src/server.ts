@@ -836,7 +836,9 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   const rateLimitsDirs = [
     localRateLimitsDir,
     ...roots
-      .filter((r): r is RootConfig => typeof r !== "string" && !!r.remote)
+      // Another subscription's snapshot must never compete here: the winner is
+      // the reading every quota card divides PERSONAL spend by.
+      .filter((r): r is RootConfig => typeof r !== "string" && !!r.remote && !r.account)
       .map((r) => join(r.dir, SYNCED_RATELIMITS_SUBDIR)),
   ];
 
@@ -1236,7 +1238,8 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     },
   };
   const remoteRoots = roots.filter(
-    (r): r is RootConfig => typeof r !== "string" && !!r.remote,
+    // The confirm export rides the personal tree only (`confirm-export.ts`).
+    (r): r is RootConfig => typeof r !== "string" && !!r.remote && !r.account,
   );
 
   // The search index's own read-only connection on the store's file (see
@@ -1749,7 +1752,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   // The boot tick's pre-pass is ~23 s cold over the macpro mirror, ~0.3 s warm:
   // seed the memo first, then persist it after ticks (throttled) and at stop.
   const memoSidecar = opts.startCwdMemoPath
-    ? startCwdMemoSidecar(opts.startCwdMemoPath, { roots: remoteRoots.map((r) => r.dir) })
+    ? startCwdMemoSidecar(opts.startCwdMemoPath, { roots: roots.flatMap((r) => (typeof r !== "string" && r.remote ? [r.dir] : [])) })
     : null;
   memoSidecar?.load();
   const tickThenPersist = () => {

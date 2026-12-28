@@ -54,8 +54,8 @@ function rawInsert(r: {
       `INSERT INTO messages
          (message_id, request_id, timestamp, local_date, model, provider, host,
           project, session_id, source_file,
-          input, output, cache_read, cache_write_5m, cache_write_1h, agent_id)
-       VALUES (?, '', ?, ?, ?, ?, 'mini', ?, ?, ?, ?, ?, 0, 0, 0, ?)`,
+          input, output, cache_read, cache_write_5m, cache_write_1h, agent_id, corpus)
+       VALUES (?, '', ?, ?, ?, ?, 'mini', ?, ?, ?, ?, ?, 0, 0, 0, ?, ?)`,
     )
     .run(
       r.messageId,
@@ -69,6 +69,7 @@ function rawInsert(r: {
       r.input,
       r.output,
       r.agentId,
+      r.provider,
     );
 }
 

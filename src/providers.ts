@@ -38,6 +38,28 @@ export type Provider = (typeof PROVIDERS)[number];
  */
 export const DEFAULT_PROVIDER = PROVIDERS[0];
 
+/**
+ * The Claude subscriptions a transcript root can be billed to. `personal` is
+ * every root that names no account.
+ */
+export const CLAUDE_ACCOUNTS = ["personal", "work"] as const;
+export type ClaudeAccount = (typeof CLAUDE_ACCOUNTS)[number];
+
+/** Whether `v` is an account a config root may name. */
+export function isClaudeAccount(v: unknown): v is ClaudeAccount {
+  return (CLAUDE_ACCOUNTS as readonly unknown[]).includes(v);
+}
+
+/**
+ * `messages.corpus` for a row: its provider, suffixed with the account when that
+ * is not the personal one (`claude-work`). It equals the provider for every row
+ * written before accounts existed, so a caller that passes a provider to a
+ * corpus-scoped read keeps the answer it always had.
+ */
+export function corpusOf(provider: string, account?: ClaudeAccount): string {
+  return account && account !== "personal" ? `${provider}-${account}` : provider;
+}
+
 /** Whether `v` is a provider the switch may point at. */
 export function isProvider(v: string): v is Provider {
   return (PROVIDERS as readonly string[]).includes(v);

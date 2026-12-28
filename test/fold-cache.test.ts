@@ -93,10 +93,10 @@ function opencodeRow(store: SqliteStore, messageId: string): void {
       `INSERT INTO messages
          (message_id, request_id, timestamp, local_date, model, provider, host,
           project, session_id, source_file,
-          input, output, cache_read, cache_write_5m, cache_write_1h, agent_id)
+          input, output, cache_read, cache_write_5m, cache_write_1h, agent_id, corpus)
        VALUES (?, '', '2026-08-10T11:00:00.000Z', '2026-08-10', 'gpt-5-codex',
                'opencode', 'mini', '/srv/example/beta', ?, '/srv/example/oc.db',
-               50, 0, 0, 0, 0, NULL)`,
+               50, 0, 0, 0, 0, NULL, 'opencode')`,
     )
     .run(messageId, OPENCODE_SESSION);
 }
