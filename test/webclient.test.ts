@@ -1450,7 +1450,7 @@ describe("the client's entry seam", () => {
       // No work session left: the panel goes, though a personal one is running.
       serveLive(row("mine", "claude"));
       await pollLive();
-      expect(document.querySelector(".live-panel")).toBeNull();
+      expect([liveTitle(), liveRows()]).toEqual([undefined, []]);
     });
 
     test("opencode draws no live panel and does not poll for one", async () => {
@@ -1462,7 +1462,7 @@ describe("the client's entry seam", () => {
       viewButton("opencode")!.click();
       await settle(() => activeView() === "opencode");
       expect(activeView()).toBe("opencode");
-      expect(document.querySelector(".live-panel")).toBeNull();
+      expect([liveTitle(), liveRows()]).toEqual([undefined, []]);
       asked = [];
       await pollLive();
       expect(asked).toEqual([]);
