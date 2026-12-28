@@ -1198,7 +1198,8 @@ so until they are added two unknown versions of a family look identical.
 
 ## The provider switch
 
-A segmented control in the header — **Claude Code | opencode** — sitting after
+A segmented control in the header — **Claude Code | Claude work | opencode**, each
+drawn only where the database holds its rows — sitting after
 the Cost/Tokens toggle at desktop widths, and inside the window picker's sheet on
 a phone (the header's second line has ~34px of slack at 360px; see [Phone
 layout](#phone-layout-portrait--560px)). It is an **overview** control: no other
@@ -1206,7 +1207,7 @@ route draws it.
 
 **It re-points the data. It is not a filter and it does not restyle anything.**
 The panel set and the layout do not move, the stylesheet gained one widened
-selector for it and no rule of its own (it reuses `.seg`), and no panel is added or removed on either side except the
+selector and one wrap rule for it (it reuses `.seg`), and no panel is added or removed on either side except the
 one named below. What changes is which rows every panel counts: the client
 appends `?provider=` to eleven endpoints (see [the JSON API](./api.md)) and
 re-fetches the whole overview batch, not just the four windowed panels — the
@@ -1221,7 +1222,8 @@ padding is 901px of content in a viewport that may be 800. So `.window-bar`
 wraps at `max-width: 900px` — bounded at the top because above the band the
 scale tightens instead, and wrapping there would cost 13px of header height
 (measured at 1000px: 59px wrapped against 46px shrunk) to fix an overflow that is
-not there. At and below 560px the bar is a chip and a sheet and none of this
+not there. With all three views drawn the page needs 962px, so that case wraps
+up to 990px instead. At and below 560px the bar is a chip and a sheet and none of this
 applies; the phone header is unchanged at 90px.
 
 **It is only offered where there is a second corpus.** `/api/summary` reports
@@ -1250,9 +1252,21 @@ A client that finds no `providersPresent`
 at all (a cached `app.js` against an older server) assumes both are available:
 hiding the control on a host that does have two corpora is the worse failure.
 
+**Claude work is the second Claude subscription**, the rows of an
+[`accountRoots`](./cross-machine.md#config) tree. Unlike opencode it has a Claude
+quota, so the Usage limits panel (headed `Usage limits · Claude work`) draws real
+5-hour and weekly cards, with that subscription's own percentages, reset
+instants, spend and pace, and "Since reset" starts at its own weekly reset.
+Four things belong to the personal subscription and are left out: the Fable
+budget and its calibration (the slot shows measured spend with no gauge), the
+"Mark reset" control, the Codex cards, and Live sessions, whose rows carry no
+account yet. Plans, the pipeline ledger, a session's drill-down and search
+always count both subscriptions, whichever view is on.
+
 **A host can hide a corpus it holds.** `config.hiddenProviders` (for example
 `["opencode"]`; see [cross-machine config](./cross-machine.md#config)) drops
-those providers from `providersPresent`, so the switch is not drawn and a stored
+those providers from `providersPresent`, so the switch does not offer them (and is
+not drawn when only `claude` is left), and a stored
 `opencode` preference falls back to `claude` exactly as on a host without the
 rows. Only the offer moves: ingest keeps writing the rows, the opencode
 drill-down still opens, and a direct `?provider=opencode` request still answers
@@ -1266,7 +1280,7 @@ route on this page is `#/project/…`-shaped, so a provider in the hash would ma
 two spellings of every one of them. An unknown stored value falls back to
 `claude` rather than putting the page into a state that 400s every request.
 
-**Three surfaces read differently, and only three:**
+**Three surfaces read differently under opencode, and only three:**
 
 - **Live sessions is suppressed** — absent, not empty. The heartbeat registry and
   hook capture behind `/api/live` are Claude Code's own instrumentation and
@@ -1276,9 +1290,9 @@ two spellings of every one of them. An unknown stored value falls back to
   machine where every session has gone stale.
 - **The Claude quota surfaces read `n/a`**, keeping their slots and their names:
   the Usage limits cards, and the **Fable weekly calibration history** below
-  them, whose body empties while the panel stays in the panel set. `/api/limits`
-  and `/api/limits/calibration` take no `?provider=` — see [rate
-  limits](./rate-limits.md#the-provider-switch-does-not-re-point-the-limits-route).
+  them, whose body empties while the panel stays in the panel set (under Claude
+  work too). See [rate
+  limits](./rate-limits.md#the-provider-switch-and-the-limits-route).
   Where the config names `opencodeMonthlyBudgetUSD`, the **`Fable 5 weekly`**
   slot is the exception: it holds a `Copilot · monthly` gauge of list-price
   spend since the 1st against that allowance ([the Copilot monthly

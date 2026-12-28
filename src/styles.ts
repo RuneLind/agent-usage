@@ -1362,9 +1362,15 @@ export const stylesheet = `
      moves to a second row instead of tightening, which above the band costs 13px
      of header height (measured at 1000px: 59px tall wrapped, 46 shrunk) to fix
      an overflow that is not there. Below 560px the phone block re-declares this
-     with its own gap and a chip instead of a scale. */
+     with its own gap and a chip instead of a scale.
+     A THIRD VIEW moves the edge: with "Claude work" beside the other two the
+     page is 962px wide at its narrowest (measured, a four-digit total), and a
+     six-digit total adds ~15px. The two-view edge above still holds. */
   @media (max-width: 900px) {
     .window-bar { flex-wrap: wrap; }
+  }
+  @media (max-width: 990px) {
+    .window-bar:has(.provider-seg button:nth-child(3)) { flex-wrap: wrap; }
   }
   .window-bar-label { font-size: 12px; color: var(--muted); text-transform: uppercase;
     letter-spacing: .04em; font-weight: 600; }

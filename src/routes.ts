@@ -92,6 +92,7 @@ import type {
 import { SESSIONS_LIMIT_MAX, UNATTRIBUTED_PARENT, liveSessionTitle, type FolderNameTest } from "./store";
 import {
   DEFAULT_PROVIDER,
+  hasClaudeQuota,
   isProvider,
   PROVIDER_ERROR,
   type Provider,
@@ -617,6 +618,8 @@ export interface ServerContext {
   readonly opencodePartByteBudget?: number;
   /** Snapshot dirs folded into the per-window selection pool (local + synced remotes). */
   rateLimitsDirs: string[];
+  /** The work subscription's own pool. Never merged with the one above. */
+  workRateLimitsDirs: string[];
   /** Local Codex rollout root; null/undefined keeps the optional card absent. */
   readonly codexSessionsDir?: string | null;
   /**
@@ -666,6 +669,8 @@ export interface ServerContext {
    * re-read.
    */
   readonly weeklyGauge: WeeklyGaugeRecord | null;
+  /** The work subscription's record, on the same terms. */
+  readonly workWeeklyGauge: WeeklyGaugeRecord | null;
   heartbeats: HeartbeatStore;
   hostResolver: HostResolver;
   reaperReports: ReaperReports;
@@ -948,6 +953,7 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
     mainLoopByteBudget,
     opencodePartByteBudget,
     rateLimitsDirs,
+    workRateLimitsDirs,
     codexSessionsDir,
     opencodeDbPath,
     hiddenProviders = [],
@@ -961,6 +967,7 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
     calibrationPath,
     calibration,
     weeklyGauge,
+    workWeeklyGauge,
     heartbeats,
     hostResolver,
     reaperReports,
@@ -1013,6 +1020,14 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
     reportedPct: number,
     spendSince: (basisISO: string) => number,
   ) => interpolateGaugePct(weeklyGauge, windowStartISO, reportedPct, spendSince);
+
+  // The snapshot pool and window-start clamp the four windowed routes anchor
+  // to, picked together so one subscription's reset cannot frame the other's
+  // rows. The clamp (config or declared reset) is the personal account's only.
+  const windowFor = (windowParam: string | null, now: Date, provider: Provider) =>
+    provider === "claude-work"
+      ? resolveWindow(windowParam, now, workRateLimitsDirs, undefined, provider)
+      : resolveWindow(windowParam, now, rateLimitsDirs, weeklyWindowStart(), provider);
 
   // Cached `metricsRows()` result — the expensive full-table GROUP BY (see
   // METRICS_CACHE_MS). Two readings are cached on that TTL, this one and the
@@ -3196,7 +3211,7 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
       // the price of a query per session. The stored title (written at ingest
       // from that database, not truncated by a head scan) is already the whole
       // title, so "no upgrades" is the honest answer and not a degraded one.
-      if (rawProvider !== null && rawProvider !== DEFAULT_PROVIDER) {
+      if (rawProvider !== null && !hasClaudeQuota(rawProvider)) {
         return json({ project: project ?? null, titles: {} });
       }
       const sessions = store.sessions({ project, limit, provider: rawProvider ?? undefined });
@@ -3737,6 +3752,32 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
       fableDeclared: fableIn ? { at: fableIn.at, declaredAt: fableIn.declaredAt } : null,
     };
   };
+  /**
+   * `/api/limits?provider=claude-work`: the same payload shape off the work
+   * subscription's snapshots, spend and gauge record. What only the personal
+   * account has is absent — the Fable budget and calibration, a declared reset
+   * (`weeklyReset`), Codex and the opencode allowance.
+   */
+  const workLimitsPayload = (now: Date) => ({
+    ...buildLimits(
+      store,
+      workRateLimitsDirs,
+      now,
+      undefined,
+      undefined,
+      undefined,
+      null,
+      (windowStartISO, reportedPct, spendSince) =>
+        interpolateGaugePct(workWeeklyGauge, windowStartISO, reportedPct, spendSince),
+      undefined,
+      false,
+      "claude-work",
+    ),
+    codex: null,
+    codexFiveHour: null,
+    opencodeBudget: null,
+    weeklyReset: null,
+  });
   const limitsPayload = (now: Date) => {
     const nowSec = Math.floor(now.getTime() / 1000);
     const state = resetState(nowSec);
@@ -3770,7 +3811,14 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
     };
   };
   table.set("/api/limits", {
-    GET: async (req, q) => json(limitsPayload(new Date())),
+    GET: async (req, q) => {
+      const provider = providerParam(q);
+      // opencode has no quota of its own: it answers the personal payload, which
+      // is where its monthly allowance rides.
+      if (provider === null) return json({ error: PROVIDER_ERROR }, 400);
+      const now = new Date();
+      return json(provider === "claude-work" ? workLimitsPayload(now) : limitsPayload(now));
+    },
   });
   // Desktop polling shares one short cache per server, irrespective of how
   // many menu-bar clients are open. Expiry is still checked by each client.
@@ -5279,13 +5327,7 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
       // `provider` reaches BOTH halves — the span (`weekly` is a different reset
       // per provider) and the rows — because a month-to-date span folded over
       // Claude rows is a number about neither.
-      const { sinceIso } = resolveWindow(
-        q.get("window"),
-        now,
-        rateLimitsDirs,
-        weeklyWindowStart(),
-        provider,
-      );
+      const { sinceIso } = windowFor(q.get("window"), now, provider);
       return json(
         store.recentByProjectModel(sinceIso, now.toISOString(), project, provider),
       );
@@ -5308,13 +5350,7 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
       const provider = providerParam(q);
       if (provider === null) return json({ error: PROVIDER_ERROR }, 400);
       const now = new Date();
-      const { sinceIso, label: windowLabel } = resolveWindow(
-        q.get("window"),
-        now,
-        rateLimitsDirs,
-        weeklyWindowStart(),
-        provider,
-      );
+      const { sinceIso, label: windowLabel } = windowFor(q.get("window"), now, provider);
       const rows = store.delegationByModel(sinceIso, now.toISOString(), provider);
 
       interface Child {
@@ -5440,13 +5476,7 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
       const provider = providerParam(q);
       if (provider === null) return json({ error: PROVIDER_ERROR }, 400);
       const now = new Date();
-      const { sinceIso, label: windowLabel, bucketOriginIso } = resolveWindow(
-        q.get("window"),
-        now,
-        rateLimitsDirs,
-        weeklyWindowStart(),
-        provider,
-      );
+      const { sinceIso, label: windowLabel, bucketOriginIso } = windowFor(q.get("window"), now, provider);
       const windowMinutes = Math.round(
         (now.getTime() - Date.parse(sinceIso)) / 60_000,
       );
@@ -5562,13 +5592,7 @@ export function makeRoutes(ctx: ServerContext): RouteTable {
       const provider = providerParam(q);
       if (provider === null) return json({ error: PROVIDER_ERROR }, 400);
       const now = new Date();
-      const { sinceIso, label: windowLabel, bucketOriginIso } = resolveWindow(
-        q.get("window"),
-        now,
-        rateLimitsDirs,
-        weeklyWindowStart(),
-        provider,
-      );
+      const { sinceIso, label: windowLabel, bucketOriginIso } = windowFor(q.get("window"), now, provider);
       const sinceMs = Date.parse(sinceIso);
       const nowIso = now.toISOString();
       const windowMinutes = Math.round((now.getTime() - sinceMs) / 60_000);

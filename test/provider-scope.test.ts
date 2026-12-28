@@ -828,7 +828,7 @@ test("migration 9 re-covers them on a DB carrying the two-column indexes", () =>
   expect(planFor(s, LAST_MESSAGE_BY_HOST_SQL)).toContain(
     "COVERING INDEX idx_messages_host_timestamp",
   );
-  expect(planFor(s, MESSAGE_COUNT_BETWEEN_SQL, [WIDE.from, WIDE.to])).toContain(
+  expect(planFor(s, MESSAGE_COUNT_BETWEEN_SQL, ["claude", WIDE.from, WIDE.to])).toContain(
     "COVERING INDEX idx_messages_timestamp",
   );
 

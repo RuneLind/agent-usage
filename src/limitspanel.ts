@@ -25,7 +25,7 @@
 import { formatCountdown, formatRelative, formatTokens, formatUsd, localHm } from "./format";
 import { el, type LimitWindow, type Limits, type Pace, type Projection } from "./liveview";
 import { readPref, writePref } from "./pref";
-import { DEFAULT_PROVIDER, PROVIDER_LABELS, type Provider } from "./providers";
+import { DEFAULT_PROVIDER, PROVIDER_LABELS, type Provider, type QuotaProvider } from "./providers";
 import { EVEN_BURN_LABEL, svgEl, type RecentModelSeries } from "./webshared";
 
 /** One weekly window from /api/limits/calibration (newest first). */
@@ -1584,10 +1584,13 @@ export function renderFableHistory(
       el(
         "div",
         { class: "muted" },
-        `The Fable weekly cap is Claude Code's own quota, calibrated against the ` +
-          `status line's percentage. There is no equivalent cap for ` +
-          `${PROVIDER_LABELS[provider]}, so nothing is reported rather than ` +
-          `something estimated.`,
+        provider === "claude-work"
+          ? "The readings here calibrate the personal subscription's Fable cap, " +
+              "so they are not shown for the work one."
+          : `The Fable weekly cap is Claude Code's own quota, calibrated against the ` +
+              `status line's percentage. There is no equivalent cap for ` +
+              `${PROVIDER_LABELS[provider]}, so nothing is reported rather than ` +
+              `something estimated.`,
       ),
     );
     return panel;
@@ -1701,15 +1704,7 @@ export function fiveSeriesMatches(
  * anchored it to a DIFFERENT one — see `fiveSeriesMatches` above, and the gate
  * that calls it in `webclient.ts`'s `renderLimits`.
  */
-// `provider=claude` PINNED for the same reason `WEEKLY_SERIES_URL` is: this is
-// the 5-hour CARD's curve, and that card reads a Claude quota whichever corpus
-// the overview switch is pointed at.
-const FIVE_HOUR_SERIES_URL =
-  "/api/recent-series?window=fivehour&bucket=15&provider=claude";
-/** `bucket=` omitted: the route's own ladder — see `fiveHourSeriesUrl`. */
-const FIVE_HOUR_SERIES_LADDER_URL =
-  "/api/recent-series?window=fivehour&provider=claude";
-/** The `bucket=` above, in minutes. */
+/** The `bucket=` the 5-hour card asks for, in minutes. */
 const FIVE_HOUR_BUCKET_MINUTES = 15;
 
 /**
@@ -1740,12 +1735,20 @@ const FIVE_HOUR_BUCKET_MINUTES = 15;
  * `FIVE_HOUR_MS` to be imported back out of this module for one use.
  *
  * Exported for `test/webclient.test.ts`.
+ *
+ * `provider` is the quota the CARD reads, never the overview switch as is: under
+ * opencode that is still the personal subscription.
  */
-export function fiveHourSeriesUrl(l: Limits | null): string {
+export function fiveHourSeriesUrl(
+  l: Limits | null,
+  provider: QuotaProvider = DEFAULT_PROVIDER,
+): string {
+  // `bucket=` omitted is the route's own ladder.
+  const ladder = `/api/recent-series?window=fivehour&provider=${provider}`;
   const five = l?.snapshot?.fiveHour;
-  if (!five) return FIVE_HOUR_SERIES_LADDER_URL;
+  if (!five) return ladder;
   const elapsedMin = (FIVE_HOUR_MS / 60_000) - five.resetsInSeconds / 60;
   return elapsedMin >= FIVE_HOUR_BUCKET_MINUTES
-    ? FIVE_HOUR_SERIES_URL
-    : FIVE_HOUR_SERIES_LADDER_URL;
+    ? `/api/recent-series?window=fivehour&bucket=${FIVE_HOUR_BUCKET_MINUTES}&provider=${provider}`
+    : ladder;
 }

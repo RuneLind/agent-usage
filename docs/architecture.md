@@ -180,7 +180,7 @@ it from the root it was scanned under ([`accountRoots`](./cross-machine.md#confi
 | Reads | Column | So they see |
 |---|---|---|
 | provider-parameterised | `corpus = ?` | one subscription; the personal one by default |
-| `messageCountBetween`, `firstMessageIso`, `lastMessageByHost`, `metricsRows` | `corpus = 'claude'` | the personal subscription, whose quota, freshness and counters they serve |
+| `lastMessageByHost`, `metricsRows` | `corpus = 'claude'` | the personal subscription, whose freshness and counters they serve |
 | every other claude-only read | `provider = 'claude'` | both: plans, the pipeline ledger, search and the drill-down |
 
 A parameterised read given a session id (`agentTypeTotals`, `tagTotals`,

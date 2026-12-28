@@ -253,8 +253,7 @@ export const AGENT_DESCRIPTION_MAX_CHARS = 80;
  *
  * TWO COLUMNS SINCE MIGRATION 22. `corpus` is the provider split by Claude
  * subscription (`corpusOf`). The parameterised reads bind it, and so do the
- * fixed reads behind the personal quota (`messageCountBetween`,
- * `firstMessageIso`, `lastMessageByHost`, `metricsRows`). The other CLAUDE-ONLY
+ * fixed personal reads (`lastMessageByHost`, `metricsRows`). The other CLAUDE-ONLY
  * reads keep `provider = 'claude'`, which means BOTH subscriptions: plans, the
  * pipeline ledger, search and the drill-down follow the work, not who paid.
  *
@@ -1024,7 +1023,7 @@ export const LAST_MESSAGE_BY_HOST_SQL = `SELECT host, MAX(timestamp) AS iso FROM
 
 /** @see LAST_MESSAGE_BY_HOST_SQL — same guard, the `/api/limits` comparator. */
 export const MESSAGE_COUNT_BETWEEN_SQL = `SELECT COUNT(*) AS n FROM messages
-          WHERE corpus = 'claude' AND timestamp >= ? AND timestamp < ?`;
+          WHERE corpus = ? AND timestamp >= ? AND timestamp < ?`;
 
 /**
  * The five token columns plus the row count, SUMmed and aliased to the camelCase
@@ -8731,20 +8730,22 @@ export class SqliteStore
    * count would answer a question no caller asks and would MISS a late row in a
    * model outside the filter — the exact staleness it exists to catch.
    */
-  messageCountBetween(fromIso: string, toIso: string): number {
-    // CLAUDE-ONLY, FIXED, and it must match the SPANS it invalidates: the hourly
-    // cache holds Claude spend (built from `usageBetween`, Claude by default),
-    // so an unscoped count would drop and rebuild every frozen span whenever the
-    // opencode ingest wrote a row — hours of correct, expensive work thrown away
-    // for a number that cannot be in them. A parameter would let a caller
-    // compare a count against a span it does not describe.
+  messageCountBetween(
+    fromIso: string,
+    toIso: string,
+    provider: string = DEFAULT_PROVIDER,
+  ): number {
+    // It must match the SPANS it invalidates: each hourly-cache entry holds one
+    // subscription's spend and passes its own `provider` here. An unscoped count
+    // would drop and rebuild every frozen span whenever the opencode ingest
+    // wrote a row, for a number that cannot be in them.
     //
     // NOTE how this composes with `takeMessagesWriteMark`: an out-of-process
     // opencode ingest still moves `PRAGMA data_version`, which is what gates
     // this call — and this then correctly answers "same count, nothing to do".
     const r = this.db
       .query(MESSAGE_COUNT_BETWEEN_SQL)
-      .get(fromIso, toIso) as { n: number } | null;
+      .get(provider, fromIso, toIso) as { n: number } | null;
     return r?.n ?? 0;
   }
 
@@ -8767,11 +8768,11 @@ export class SqliteStore
    * **10.4 ms** every time (it scans the same index and then builds a temp
    * B-tree). So the host that has both pays 0.8 ms and the host that has one pays
    * 8.5 ms, against 10.4 ms for either. The loop is bounded by the closed
-   * vocabulary, which is two.
+   * vocabulary.
    */
   providersPresent(): string[] {
     const probe = this.db.query(
-      "SELECT EXISTS(SELECT 1 FROM messages WHERE provider = ?) AS e",
+      "SELECT EXISTS(SELECT 1 FROM messages WHERE corpus = ?) AS e",
     );
     return PROVIDERS.filter((p) => (probe.get(p) as { e: number }).e === 1);
   }
@@ -8787,16 +8788,17 @@ export class SqliteStore
    * projection's learners read four weeks of absent history as four weeks of
    * measured idleness.
    */
-  firstMessageIso(): string | null {
+  firstMessageIso(provider: string = DEFAULT_PROVIDER): string | null {
     // CLAUDE-ONLY, FIXED. It is the CALIBRATION FLOOR: `limits.ts` clamps the
     // projection learners' history to it so absent history is not read as
     // measured idleness. An older opencode row would move the floor back and
     // manufacture exactly that false idleness across every hour between the two
-    // corpora's starts — and it is a boundary, not a total, so no parameter
-    // makes sense: the projection is Claude's, so the floor is Claude's.
+    // corpora's starts. Each subscription's projection passes its own provider:
+    // the work account began months after the personal one, and the personal
+    // floor would read those months as idle work weeks.
     const r = this.db
-      .query("SELECT MIN(timestamp) AS t FROM messages WHERE corpus = 'claude'")
-      .get() as {
+      .query("SELECT MIN(timestamp) AS t FROM messages WHERE corpus = ?")
+      .get(provider) as {
       t: string | null;
     } | null;
     return r?.t ?? null;

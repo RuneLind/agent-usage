@@ -84,7 +84,8 @@ cp claude-usage.example.json claude-usage.json
   "root": "data/remote/macpro-work" }`. `host` is the machine that produced it
   and must be `localHost` or a `remotes[].host`. Its rows count in plans, the
   pipeline ledger and the drill-down, but not in the personal totals or limit
-  cards, and its rate-limit snapshot is not read yet. The root may not overlap
+  cards: the dashboard shows them, with that subscription's own limits, under
+  [Claude work](./dashboard.md#the-provider-switch) in the header switch. The root may not overlap
   another root: the push job mirrors `data/remote/<host>` with `--delete`. Write
   it absolute or relative to the config file; `~` is not expanded. Two limits:
   `claudeusage_remote_transport_timestamp_seconds` watches the personal tree

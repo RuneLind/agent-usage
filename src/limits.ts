@@ -38,7 +38,7 @@ import { REMOTE_SIGNAL_LAG_MS } from "./livestate";
 import { findWeek, type CalibrationHistory } from "./calibrate";
 import { clampInt } from "./http";
 import { monthStartInstant } from "./format";
-import { DEFAULT_PROVIDER } from "./providers";
+import { DEFAULT_PROVIDER, hasClaudeQuota, type QuotaProvider } from "./providers";
 
 /** Where `capture-ratelimits.sh` drops per-host snapshot files, by default. */
 export const DEFAULT_RATELIMITS_DIR = "data/ratelimits";
@@ -275,7 +275,10 @@ export function resolveWindow(
    * status-line snapshot reports, and the subscription behind opencode's rows
    * resets on the 1st of the month.
    *
-   * Under a non-Claude provider this resolves to local midnight on the 1st and
+   * `rateLimitsDirs` and `weeklyWindowStartISO` must be the SAME subscription's:
+   * the caller picks both by provider (`quotaFor` in routes.ts).
+   *
+   * Under a provider with no Claude quota this resolves to local midnight on the 1st and
    * READS NO SNAPSHOT AT ALL. That is the point rather than an optimisation:
    * `rate_limits.seven_day` is an account-wide Claude figure, and anchoring
    * another provider's window to it would silently date a month-to-date column
@@ -291,7 +294,7 @@ export function resolveWindow(
 ): ResolvedWindow {
   const nowSec = Math.floor(now.getTime() / 1000);
   if (windowParam === "weekly") {
-    if (provider !== DEFAULT_PROVIDER) {
+    if (!hasClaudeQuota(provider)) {
       // The one window with a calendar origin — see `bucketOriginIso`.
       const sinceIso = monthStartInstant(now).toISOString();
       return { sinceIso, label: "weekly", bucketOriginIso: sinceIso };
@@ -440,6 +443,8 @@ interface HourSpan {
 const emptySpan = (): HourSpan => ({ total: new Map(), byModel: new Map() });
 
 interface HourlyCacheEntry {
+  /** Whose spend these spans hold — part of the entry's identity. */
+  provider: QuotaProvider;
   prefixStartMs: number;
   /** `floorHour(windowStart)` — the boundary between the two spans. */
   windowHourMs: number;
@@ -465,7 +470,7 @@ interface HourlyCacheEntry {
 }
 
 /**
- * How many windows one store keeps series for.
+ * How many windows one store keeps series for, per subscription.
  *
  * TWO, not one, and the second is pure jitter damping. The cache key floors
  * `weeklyStart` to the hour, and `weeklyStart` comes from whichever host's
@@ -497,13 +502,14 @@ const hourlyCaches = new WeakMap<SqliteStore, StoreCache>();
  */
 function readHourSpan(
   store: SqliteStore,
+  provider: QuotaProvider,
   fromMs: number,
   untilMs: number,
   keepBelowMs: number,
 ): HourSpan {
   const span = emptySpan();
   if (!(untilMs > fromMs)) return span;
-  const series = store.recentByModelBuckets(isoAt(fromMs), isoAt(untilMs), 60);
+  const series = store.recentByModelBuckets(isoAt(fromMs), isoAt(untilMs), 60, undefined, provider);
   for (const b of series.buckets) {
     const startMs = Date.parse(b.start);
     if (startMs < fromMs || startMs >= keepBelowMs) continue;
@@ -552,6 +558,7 @@ export function windowHourly(
   store: SqliteStore,
   windowStartMs: number,
   nowMs: number,
+  provider: QuotaProvider = DEFAULT_PROVIDER,
 ): WindowHourly {
   const windowHourMs = floorHour(windowStartMs);
   // EXACTLY the span the learners clamp to — `PROFILE_DAYS` local days, stepped
@@ -574,10 +581,14 @@ export function windowHourly(
   }
 
   let entry = cache.entries.find(
-    (e) => e.windowHourMs === windowHourMs && e.prefixStartMs === prefixStartMs,
+    (e) =>
+      e.provider === provider &&
+      e.windowHourMs === windowHourMs &&
+      e.prefixStartMs === prefixStartMs,
   );
   if (!entry) {
     entry = {
+      provider,
       prefixStartMs,
       windowHourMs,
       prefix: emptySpan(),
@@ -590,9 +601,10 @@ export function windowHourly(
     };
   }
   // Most-recently-served first, bounded — see `CACHED_WINDOWS`.
-  cache.entries = [entry, ...cache.entries.filter((e) => e !== entry)].slice(
-    0,
-    CACHED_WINDOWS,
+  // Bounded per subscription, so a tab open on one view cannot evict the other's.
+  const held = [entry, ...cache.entries.filter((e) => e !== entry)];
+  cache.entries = held.filter(
+    (e, i) => held.slice(0, i).filter((x) => x.provider === e.provider).length < CACHED_WINDOWS,
   );
 
   // Another CONNECTION committed since we last looked (the `sync` job, a manual
@@ -601,14 +613,14 @@ export function windowHourly(
   if (mark.dataVersion !== entry.dataVersion) {
     if (
       entry.prefixCount >= 0 &&
-      store.messageCountBetween(isoAt(prefixStartMs), isoAt(windowHourMs)) !==
+      store.messageCountBetween(isoAt(prefixStartMs), isoAt(windowHourMs), provider) !==
         entry.prefixCount
     ) {
       entry.dirtyFromMs = Math.min(entry.dirtyFromMs, prefixStartMs);
     }
     if (
       entry.frozenThroughMs > windowHourMs &&
-      store.messageCountBetween(isoAt(windowHourMs), isoAt(entry.frozenThroughMs)) !==
+      store.messageCountBetween(isoAt(windowHourMs), isoAt(entry.frozenThroughMs), provider) !==
         entry.inWindowCount
     ) {
       entry.dirtyFromMs = Math.min(entry.dirtyFromMs, windowHourMs);
@@ -617,10 +629,10 @@ export function windowHourly(
   }
 
   if (entry.prefixCount < 0 || entry.dirtyFromMs < windowHourMs) {
-    entry.prefix = readHourSpan(store, prefixStartMs, windowHourMs, windowHourMs);
+    entry.prefix = readHourSpan(store, provider, prefixStartMs, windowHourMs, windowHourMs);
     // Taken from the same function the check above uses, deliberately — see the
     // header note on why the key may not be folded out of the bucket query.
-    entry.prefixCount = store.messageCountBetween(isoAt(prefixStartMs), isoAt(windowHourMs));
+    entry.prefixCount = store.messageCountBetween(isoAt(prefixStartMs), isoAt(windowHourMs), provider);
   }
   // Something landed inside the frozen hours (or the clock moved backwards past
   // them): drop the in-window span and let the append below rebuild it.
@@ -634,17 +646,18 @@ export function windowHourly(
   if (frozenThroughMs > entry.frozenThroughMs) {
     mergeSpan(
       entry.inWindow,
-      readHourSpan(store, entry.frozenThroughMs, frozenThroughMs, frozenThroughMs),
+      readHourSpan(store, provider, entry.frozenThroughMs, frozenThroughMs, frozenThroughMs),
     );
     entry.frozenThroughMs = frozenThroughMs;
     entry.inWindowCount = store.messageCountBetween(
       isoAt(windowHourMs),
       isoAt(frozenThroughMs),
+      provider,
     );
   }
 
   // The tail inside the lag boundary — never cached, always this request's.
-  const live = readHourSpan(store, frozenThroughMs, nowMs, Number.POSITIVE_INFINITY);
+  const live = readHourSpan(store, provider, frozenThroughMs, nowMs, Number.POSITIVE_INFINITY);
 
   const byHour = new Map<number, number>();
   const byModel = new Map<number, ReadonlyMap<string, number>>();
@@ -652,7 +665,7 @@ export function windowHourly(
     for (const [k, v] of span.total) byHour.set(k, v);
     for (const [k, v] of span.byModel) byModel.set(k, new Map(v));
   }
-  return { hourly: { byHour, startMs: seriesStartMs(store, prefixStartMs, nowMs) }, byModel };
+  return { hourly: { byHour, startMs: seriesStartMs(store, provider, prefixStartMs, nowMs) }, byModel };
 }
 
 /**
@@ -674,8 +687,13 @@ export function windowHourly(
  * older transcript is ingested, and a cached copy would then be wrong in the
  * direction that suppresses history.
  */
-function seriesStartMs(store: SqliteStore, prefixStartMs: number, nowMs: number): number {
-  const firstIso = store.firstMessageIso();
+function seriesStartMs(
+  store: SqliteStore,
+  provider: QuotaProvider,
+  prefixStartMs: number,
+  nowMs: number,
+): number {
+  const firstIso = store.firstMessageIso(provider);
   // No rows at all: the series has nothing to say about ANY hour, so it starts
   // at the present and every learner's lookback collapses to empty.
   if (firstIso === null) return floorHour(nowMs);
@@ -720,6 +738,7 @@ export function warmWindowHourly(
   dirs: string[],
   now: Date,
   weeklyWindowStartISO?: string,
+  provider: QuotaProvider = DEFAULT_PROVIDER,
 ): void {
   try {
     const nowSec = Math.floor(now.getTime() / 1000);
@@ -734,7 +753,7 @@ export function warmWindowHourly(
     // on the startup tick.
     if (!snap?.sevenDay) return;
     const { weeklyStartSec } = weeklyWindowFor(snap, nowSec, weeklyWindowStartISO);
-    windowHourly(store, weeklyStartSec * 1000, now.getTime());
+    windowHourly(store, weeklyStartSec * 1000, now.getTime(), provider);
   } catch (err) {
     console.error("limits hourly warm-up failed:", err);
   }
@@ -873,11 +892,8 @@ export function fiveHourWindowFor(
  * provider switch landed, and THAT is the load-bearing default
  * (`test/provider-scope.test.ts` names it).
  *
- * BOTH Claude callers omit `provider` and so keep the store's Claude default —
- * the 5-hour/weekly one at the `win()` site passes five arguments, the Fable
- * gauge passes six (it needs `modelLike`). Neither changed when this grew its
- * seventh: `usageBetween`'s own `provider` is a DEFAULT parameter, so an
- * omitted or `undefined` argument resolves to `DEFAULT_PROVIDER`.
+ * Both Claude callers pass the subscription they are building for. An omitted
+ * or `undefined` argument resolves to `DEFAULT_PROVIDER`.
  */
 export function recentBurn(
   store: SqliteStore,
@@ -1114,6 +1130,13 @@ export function buildLimits(
    * import-cycle reason as `weeklyFinePct`: the record lives in `weeklygauge.ts`.
    */
   fableResetConfirmed = false,
+  /**
+   * WHOSE quota this is. `dirs`, `weeklyWindowStartISO` and `weeklyFinePct` must
+   * belong to the same subscription; the spend each percentage is divided into
+   * is read under this name. A percentage of one account over the other's spend
+   * is a wrong budget that looks like an ordinary one.
+   */
+  provider: QuotaProvider = DEFAULT_PROVIDER,
 ) {
   // Fold every host's snapshots into one pool PER WINDOW: the limit is
   // account-wide, so whichever machine `bestSnapshotFor` selects is
@@ -1136,13 +1159,13 @@ export function buildLimits(
     weeklyStartIso,
   } = weeklyWindowFor(weekSrc, nowSec, weeklyWindowStartISO);
 
-  const total = store.usageSince(weeklyStartIso);
+  const total = store.usageSince(weeklyStartIso, undefined, provider);
   const fableWin = fableWindowFor(weeklyStartSec, fableResetISO);
   const fableStartSec = fableWin.startSec;
-  const fable = store.usageSince(fableWin.startIso, FABLE_MODEL_LIKE);
+  const fable = store.usageSince(fableWin.startIso, FABLE_MODEL_LIKE, provider);
   // The share line compares like with like: over a narrowed Fable window the
   // denominator narrows with it.
-  const fableTotal = fableWin.narrowed ? store.usageSince(fableWin.startIso) : total;
+  const fableTotal = fableWin.narrowed ? store.usageSince(fableWin.startIso, undefined, provider) : total;
   // What the all-models counter still counts. A confirmed Fable-only reset
   // took Fable's `[weeklyStart, fableReset)` spend out of it (11-16: 99% →
   // 61%), so the estimate divides the remainder by the reported percentage.
@@ -1155,7 +1178,7 @@ export function buildLimits(
   // last capture BEFORE the drop, so a turn just after it may predate it.
   const discarded =
     fableWin.narrowed && fableResetConfirmed && weekSrc && readingAfter(weekSrc, fableWin.startSec)
-      ? store.usageBetween(weeklyStartIso, fableWin.startIso, FABLE_MODEL_LIKE)
+      ? store.usageBetween(weeklyStartIso, fableWin.startIso, FABLE_MODEL_LIKE, provider)
       : null;
   // A remainder that is not positive has no budget to back-extrapolate: null
   // usage gives the window no estimate, as at 0 %, rather than a "~$0" card.
@@ -1172,7 +1195,7 @@ export function buildLimits(
   // weekly). Through `fiveHourWindowFor` so this figure and the `?window=
   // fivehour` series are anchored by one piece of arithmetic, not two.
   const fiveHourWindow = fiveHourWindowFor(fiveSrc, nowSec);
-  const fiveHourUsage = fiveSrc?.fiveHour ? store.usageSince(fiveHourWindow.startIso) : null;
+  const fiveHourUsage = fiveSrc?.fiveHour ? store.usageSince(fiveHourWindow.startIso, undefined, provider) : null;
 
   // A window whose reset has passed describes the PREVIOUS window — its
   // percentage is meaningless now, so drop it rather than show ghost data
@@ -1248,7 +1271,9 @@ export function buildLimits(
         remainingSeconds: resetsInSeconds,
         budgetUSD: estimate?.costBudgetUSD ?? null,
         tokenBudget: estimate?.tokenBudget ?? null,
-        recent: recentBurn(store, nowSec, nowIso, elapsedForBurn, burnLookbackSeconds),
+        recent: recentBurn(
+          store, nowSec, nowIso, elapsedForBurn, burnLookbackSeconds, undefined, provider,
+        ),
         projection:
           projectionFor && estimate ? projectionFor(w, estimate.costBudgetUSD) : null,
       }),
@@ -1273,7 +1298,16 @@ export function buildLimits(
    */
   let weeklyHourlyMemo: HourlyCost | null = null;
   const weeklyHourly = (): HourlyCost =>
-    (weeklyHourlyMemo ??= windowHourly(store, weeklyStartSec * 1000, now.getTime()).hourly);
+    (weeklyHourlyMemo ??= windowHourly(store, weeklyStartSec * 1000, now.getTime(), provider).hourly);
+
+  /**
+   * Whether the learners have seen every hour of the week once: seven measured
+   * days before this window. Without them an unmeasured hour reads as "never
+   * works then", so a new account's first weeks would shade whole and project
+   * no further spend. Until then the straight-line pace stands alone.
+   */
+  const rhythmKnown = (): boolean =>
+    weeklyHourly().startMs <= localDaysBefore(weeklyStartSec * 1000, 7);
 
   /**
    * What the weekly window's counter no longer counts, for the chart overlay:
@@ -1347,6 +1381,7 @@ export function buildLimits(
             ) {
               return null;
             }
+            if (!rhythmKnown()) return null;
             const ctx: ProjectionContext = {
               hourly: weeklyHourly(),
               nowMs: now.getTime(),
@@ -1410,7 +1445,7 @@ export function buildLimits(
                 (basisISO) =>
                   basisISO === weeklyStartIso
                     ? total.costUSD
-                    : store.usageSince(basisISO).costUSD,
+                    : store.usageSince(basisISO, undefined, provider).costUSD,
               )
             : null,
         )),
@@ -1467,6 +1502,7 @@ export function buildLimits(
                   nowSec - fableStartSec,
                   RECENT_BURN_WEEKLY_SECONDS,
                   FABLE_MODEL_LIKE,
+                  provider,
                 ),
                 /**
                  * The same hour-by-hour model as the weekly window, off the
@@ -1500,7 +1536,7 @@ export function buildLimits(
                  * `usdPerPct`), and there is no projection at all without an
                  * estimate to be inside.
                  */
-                projection: snapshot?.sevenDay
+                projection: snapshot?.sevenDay && rhythmKnown()
                   ? project({
                       hourly: weeklyHourly(),
                       nowMs: now.getTime(),
@@ -1548,7 +1584,7 @@ export function buildLimits(
    * — "no shading" is already every renderer's empty-array path.
    */
   const quietHours: Array<[number, number]> =
-    snapshot?.sevenDay && weeklyResetSec
+    snapshot?.sevenDay && weeklyResetSec && rhythmKnown()
       ? darkRanges(
           darkHours(hourProfile(weeklyHourly(), weeklyStartSec * 1000)),
           weeklyStartSec * 1000,

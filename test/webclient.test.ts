@@ -3238,6 +3238,73 @@ describe("the Handoff panel", () => {
 
 });
 
+// --- the work subscription's limits panel ------------------------------------
+
+describe("the work view's limits panel", () => {
+  let client: typeof import("../src/webclient");
+  let panel: typeof import("../src/limitspanel");
+  beforeAll(async () => {
+    client = await import("../src/webclient");
+    panel = await import("../src/limitspanel");
+  });
+
+  const now = Math.floor(Date.now() / 1000);
+  const win = (pct: number) => ({
+    usedPercentage: pct,
+    usedPercentageFine: null,
+    resetsAt: now + 7200,
+    resetsInSeconds: 7200,
+    windowStartSec: now - 7200,
+    estimate: null,
+    pace: null,
+  });
+  const l = {
+    codex: null,
+    quietHours: [],
+    snapshot: {
+      host: "macpro",
+      capturedAt: new Date().toISOString(),
+      ageSeconds: 1,
+      stale: false,
+      modelId: "m",
+      modelDisplay: "M",
+      fiveHourReported: true,
+      fiveHour: win(7),
+      sevenDay: win(10),
+    },
+    fable: {
+      windowStart: new Date().toISOString(), fableTokens: 5, fableCostUSD: 2, costShare: 0.5,
+      tokenShare: 0.5, estimate: null, calibration: null,
+    },
+  } as unknown as Limits;
+
+  test("draws its real cards, names the account and offers no calibration", () => {
+    const work = client.renderLimits(l, null, "claude-work") as HTMLElement;
+    expect(work.querySelector("h2")!.textContent).toBe("Usage limits · Claude work");
+    expect(work.textContent).toContain("10%");
+    expect(work.querySelectorAll(".limit-card-na")).toHaveLength(0);
+    expect(work.querySelector(".cal-wrap, .cal-link")).toBeNull();
+    // The same payload on the personal view has the control, so the null above
+    // is the view's doing and not a selector that matches nothing.
+    const personal = client.renderLimits(l, null, "claude") as HTMLElement;
+    expect(personal.querySelector("h2")!.textContent).toBe("Usage limits");
+    expect(personal.querySelector(".cal-wrap, .cal-link")).not.toBeNull();
+  });
+
+  test("with no snapshot it says where the work one comes from", () => {
+    const text = (p: "claude" | "claude-work") =>
+      (client.renderLimits({ ...l, snapshot: null } as Limits, null, p) as HTMLElement).textContent!;
+    expect(text("claude-work")).toContain("work profile");
+    expect(text("claude")).not.toContain("work profile");
+  });
+
+  test("the 5-hour curve is asked for under the card's own subscription", () => {
+    expect(panel.fiveHourSeriesUrl(null, "claude-work")).toContain("provider=claude-work");
+    expect(panel.fiveHourSeriesUrl(l, "claude-work")).toContain("provider=claude-work");
+    expect(panel.fiveHourSeriesUrl(l)).toEndWith("provider=claude");
+  });
+});
+
 // --- the opencode monthly budget card ----------------------------------------
 //
 // Driven through the REAL `renderLimits` for the reason the Codex describe

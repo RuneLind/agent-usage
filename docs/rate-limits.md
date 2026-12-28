@@ -42,10 +42,31 @@ hourly cache's invalidation mark for a non-Claude row — those cached hours hol
 Claude spend, which an opencode row cannot be in. So ingesting opencode on a
 machine changes no gauge, no projection and no calibration on it.
 
-**Nor does a work-subscription row.** The same queries scope on
-[`messages.corpus`](./architecture.md#the-subscription-dimension), and a
-snapshot from an `accountRoots` tree never enters the pool below. A work row
+**A work-subscription row changes no personal figure either.** The same queries
+scope on [`messages.corpus`](./architecture.md#the-subscription-dimension), and a
+snapshot from an `accountRoots` tree goes into a pool of its own. A work row
 does move the invalidation mark, which costs a rebuild and changes no number.
+
+## The work subscription's own limits
+
+`GET /api/limits?provider=claude-work` answers the same payload for the work
+subscription: percentages and reset instants from the snapshots in its
+`accountRoots` trees only, divided into `corpus = 'claude-work'` spend only. Its
+hourly series is cached beside the personal one, and the serve tick records its
+weekly gauge in `data/weekly-gauge.work.json`, never in the personal file.
+
+What only the personal subscription has is null there: the Fable `estimate` and
+`calibration`, `weeklyReset`, Codex and `opencodeBudget`. `weeklyWindowStartISO`
+and a declared reset clamp the personal week and leave the work one alone, so a
+mid-window counter reset on the work account cannot be declared yet; its weekly
+spend keeps counting from the ordinary start until the next rollover.
+`/metrics` and the desktop widget report the personal subscription only.
+
+**A subscription younger than a week shows no rhythm.** The projection and the
+quiet-hour shading learn from the four weeks before the window, and an unmeasured
+hour would read as "never works then": the whole week shaded, and no further
+spend projected. Both therefore wait until seven days before the window are
+measured, and the card paces on the straight line until then.
 
 **Most-advanced-wins, not freshest-wins.** Claude Code re-renders an *idle*
 session's status line using the `rate_limits` from that session's last API turn,
@@ -1003,16 +1024,16 @@ To stop the **server-side** read as well, point `codexRoot` at a directory with
 no rollouts — but note that this also disables the native Codex ingest
 (`codex_sessions` / `codex_turns`, see `docs/ingest.md`); the two share one knob.
 
-## The provider switch does not re-point the limits route
+## The provider switch and the limits route
 
-The overview's **Claude Code | opencode** switch ([dashboard
+The overview's provider switch ([dashboard
 docs](./dashboard.md#the-provider-switch)) re-points eleven endpoints.
-`/api/limits` and `/api/limits/calibration` are not among them, and they never
-take a `?provider=`. Every **quota** figure on this page comes from the status
-line's own `rate_limits` blob, which is an account-wide **Claude** number, so
-there is no per-provider request to make: the switch decides which cards the
-client *draws* out of one payload. Under the other side of it the three cards
-keep their slots and render `n/a`.
+`/api/limits` follows it only between the two Claude subscriptions
+([above](#the-work-subscriptions-own-limits)), and `/api/limits/calibration` is
+always the personal one. Every **quota** figure on this page comes from the
+status line's own `rate_limits` blob, an account-wide **Claude** number, so
+opencode has none: `?provider=opencode` answers the personal payload, and the
+client draws the three cards' slots as `n/a`.
 
 **One slot is not `n/a` where a monthly allowance is configured** — see
 [The Copilot monthly card](#the-copilot-monthly-card). The 5-hour and weekly
@@ -1023,9 +1044,10 @@ nothing resets on.
 Two consequences follow, both already true elsewhere in this page's machinery and
 worth stating together:
 
-- **The weekly gauge's burn-up curve stays Claude-pinned.** It is fetched from
-  `/api/recent-series?window=weekly&bucket=60&provider=claude`, and the 5-hour
-  card's from the `fivehour` equivalent. That curve is the measured input to the
+- **The weekly gauge's burn-up curve follows the card, not the switch.** It is
+  fetched from `/api/recent-series?window=weekly&bucket=60&provider=…` with the
+  subscription whose percentage the card shows (`claude` under opencode), and the
+  5-hour card's from the `fivehour` equivalent. That curve is the measured input to the
   burn-chain projection, so a foreign row in it would move a Claude quota's
   forecast. The route's own default is Claude too; the explicit spelling is the
   second lock.

@@ -32,6 +32,7 @@ import {
   readSnapshotsFrom,
 } from "./ratelimits";
 import { PROJECTION_MIN_USED_PCT, weeklyWindowFor } from "./limits";
+import { DEFAULT_PROVIDER, type ClaudeAccount, type QuotaProvider } from "./providers";
 import type { SqliteStore } from "./store";
 
 /** One reading: the gauge said `pct`%, and we had spent `spentUSD` by then. */
@@ -81,6 +82,15 @@ export interface WeeklyGaugeWeek {
 
 export interface WeeklyGaugeRecord {
   weeks: WeeklyGaugeWeek[];
+}
+
+/**
+ * The record of a non-personal subscription, beside the personal one:
+ * `data/weekly-gauge.json` → `data/weekly-gauge.work.json`. Separate files, since
+ * two accounts' percentages in one run would read as counter resets.
+ */
+export function accountGaugePath(path: string, account: ClaudeAccount): string {
+  return path.replace(/(\.json)?$/, (ext) => `.${account}${ext}`);
 }
 
 export function emptyGaugeRecord(): WeeklyGaugeRecord {
@@ -451,6 +461,8 @@ export function sampleWeeklyGauge(
   held: WeeklyGaugeRecord,
   path: string,
   weeklyWindowStartISO?: string,
+  /** Whose spend is paired with the percentage; `dirs` and `path` must be its own. */
+  provider: QuotaProvider = DEFAULT_PROVIDER,
 ): WeeklyGaugePoint | null {
   const nowSec = Math.floor(now.getTime() / 1000);
   // The WEEKLY-bearing selection, the same one `/api/limits` reads for that
@@ -491,7 +503,7 @@ export function sampleWeeklyGauge(
   const point = recordGaugePoint(onDisk, weeklyStartIso, resetsAtISO, { at, pct }, (basis) =>
     // Sub-cent precision is real here (a point can be minutes into a run), but
     // float tails are not: they only make the file unreadable.
-    Math.round(store.usageBetween(basis, at).costUSD * 1e6) / 1e6,
+    Math.round(store.usageBetween(basis, at, undefined, provider).costUSD * 1e6) / 1e6,
   );
   if (!point) {
     // The cache said "record this" and the file disagreed, so the file has

@@ -128,15 +128,16 @@ describe("the phone layout (portrait, <= 560px)", () => {
     // device catches — so the count is allowed to grow at THIS width and the
     // width list is not.
     //
-    // THE OTHER THREE ARE NOT PHONE WIDTHS and each is one rule's own
+    // THE OTHER FOUR ARE NOT PHONE WIDTHS and each is one rule's own
     // measurement: 1100 is where the layout's rows stack, 820 is where a session
     // row's metrics drop under its title, and 900 is where the header's window
     // bar starts to wrap (the provider switch is 144px and takes the bar past
-    // the viewport below 901 — see the rule's own comment). The list is what
+    // the viewport below 901, and 990 is the same bar with a third view in the
+    // switch — see the rule's own comment). The list is what
     // stops a fourth phone breakpoint appearing beside 560; a width added here
     // has to come with a measurement in the sheet, which is the whole check.
     const widths = [...RULES.matchAll(/@media\s*\(max-width:\s*(\d+)px\)/g)].map((m) => m[1]);
-    expect([...new Set(widths)].sort()).toEqual(["1100", "560", "820", "900"]);
+    expect([...new Set(widths)].sort()).toEqual(["1100", "560", "820", "900", "990"]);
     expect(phoneBlocks.length).toBe(6);
   });
 

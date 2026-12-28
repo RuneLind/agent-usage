@@ -1,6 +1,8 @@
 /**
- * THE PROVIDER SWITCH'S VOCABULARY — the two values `messages.provider` may be
- * pointed at from the dashboard, and nothing else.
+ * THE PROVIDER SWITCH'S VOCABULARY — the values of `messages.corpus` the
+ * dashboard may be pointed at, and nothing else. `claude` is the personal Claude
+ * subscription and `claude-work` the work one (`corpusOf`); both are
+ * `provider = 'claude'` rows, so a session, plan or search read finds both.
  *
  * It lives in a leaf module of its own for one hard reason: `webclient.ts` needs
  * these as VALUES (the header's segmented control, the stored preference, the
@@ -19,9 +21,9 @@
  * ORDER IS LOAD-BEARING: `PROVIDERS[0]` is `store.ts`'s `DEFAULT_PROVIDER`, tied
  * by an import there rather than by two spellings of `"claude"` agreeing.
  */
-export const PROVIDERS = ["claude", "opencode"] as const;
+export const PROVIDERS = ["claude", "claude-work", "opencode"] as const;
 
-/** One of the two values a `?provider=` may name. */
+/** One of the values a `?provider=` may name. */
 export type Provider = (typeof PROVIDERS)[number];
 
 /**
@@ -60,6 +62,31 @@ export function corpusOf(provider: string, account?: ClaudeAccount): string {
   return account && account !== "personal" ? `${provider}-${account}` : provider;
 }
 
+/**
+ * The views with a Claude quota behind them, each its own subscription: its own
+ * snapshots, percentages, reset instants and gauge record. Test with
+ * `hasClaudeQuota`, never `=== DEFAULT_PROVIDER`, unless the thing gated really
+ * is the personal subscription's alone (the Fable calibration, a declared reset).
+ */
+export const QUOTA_PROVIDERS = ["claude", "claude-work"] as const;
+export type QuotaProvider = (typeof QUOTA_PROVIDERS)[number];
+
+/** Whether the view `v` reads a Claude quota. */
+export function hasClaudeQuota(v: string): v is QuotaProvider {
+  return (QUOTA_PROVIDERS as readonly string[]).includes(v);
+}
+
+/**
+ * The views the switch draws for a `providersPresent` list: the default always,
+ * so there is a way back to it, and the others only where the host holds their
+ * rows and does not hide them. No list means a server older than the field.
+ */
+export function providersOffered(present: readonly string[] | undefined): readonly Provider[] {
+  return present
+    ? PROVIDERS.filter((p) => p === DEFAULT_PROVIDER || present.includes(p))
+    : PROVIDERS;
+}
+
 /** Whether `v` is a provider the switch may point at. */
 export function isProvider(v: string): v is Provider {
   return (PROVIDERS as readonly string[]).includes(v);
@@ -74,6 +101,7 @@ export function isProvider(v: string): v is Provider {
  */
 export const PROVIDER_LABELS: Record<Provider, string> = {
   claude: "Claude Code",
+  "claude-work": "Claude work",
   opencode: "opencode",
 };
 
@@ -89,6 +117,7 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
  */
 export const PROVIDER_RESET_PHRASE: Record<Provider, string> = {
   claude: "the weekly reset",
+  "claude-work": "the weekly reset",
   opencode: "the monthly reset",
 };
 
@@ -109,6 +138,7 @@ export const PROVIDER_RESET_PHRASE: Record<Provider, string> = {
  */
 export const PROVIDER_RESET_CAPTION: Record<Provider, string> = {
   claude: "Since the weekly limit reset the status line reports",
+  "claude-work": "Since the work subscription's own weekly limit reset",
   opencode: "Since the 1st of the month, local — this subscription's reset",
 };
 

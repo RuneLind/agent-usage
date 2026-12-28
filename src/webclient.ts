@@ -162,12 +162,14 @@ import { readPref, writePref } from "./pref";
 // is on value-importing `store.ts`, which is what would drag `bun:sqlite` in.
 import {
   DEFAULT_PROVIDER,
+  hasClaudeQuota,
   isProvider,
   PROVIDER_LABELS,
   PROVIDER_RESET_CAPTION,
   PROVIDER_RESET_PHRASE,
-  PROVIDERS,
+  providersOffered,
   type Provider,
+  type QuotaProvider,
 } from "./providers";
 import { attachRowResizer, isRowResizing, rowHeightNow, seriesChartHeight } from "./rowheight";
 import { attachSplitter, detachSplitter, isSplitDragging, readSplit } from "./split";
@@ -715,6 +717,8 @@ function fableCard(
   quietHours: Limits["quietHours"],
   /** The shared weekly series — `renderLimits`' own, injectable for its tests. */
   series: RecentModelSeries | null = weeklySeries,
+  /** False for the work subscription: the one stored budget is the personal cap's. */
+  calibratable = true,
 ): HTMLElement {
   const share = Math.round(f.costShare * 100);
   const est = f.estimate;
@@ -725,7 +729,7 @@ function fableCard(
   // Fable column taller than the two beside it: every other card ends at its
   // verdict. `calibrateControl` owns both shapes and the measurement behind
   // them; this call is the same in either branch.
-  const cal = calibrateControl(f);
+  const cal = calibratable ? calibrateControl(f) : undefined;
   // The Fable card's burn-up chart. It is the weekly treatment with three
   // substitutions, every one of them forced by what a Fable estimate IS:
   //
@@ -939,8 +943,12 @@ async function submitReset(at: string, scope: "weekly" | "fable" = "weekly"): Pr
   });
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error((body as any)?.error ?? `HTTP ${r.status}`);
+  // The answer is the personal payload: a switch to the work view mid-flight
+  // must not paint it there.
+  if (quotaProvider() !== DEFAULT_PROVIDER) return;
   limits = body as Limits;
-  const wk = await getJSON<RecentModelSeries>(WEEKLY_SERIES_URL).catch(() => null);
+  const wk = await getJSON<RecentModelSeries>(weeklySeriesUrl()).catch(() => null);
+  if (quotaProvider() !== DEFAULT_PROVIDER) return;
   if (wk) weeklySeries = wk;
   void renderRoute();
 }
@@ -973,7 +981,9 @@ async function submitCalibration(pct: number, submitId: number): Promise<void> {
   // why the issuer AND the watermark live in one closure with nothing to
   // rewind. See `calSubmit`.
   if (!calSubmit.wins(submitId)) return;
-  limits = body as Limits;
+  // The personal payload, as in `submitReset`: not painted into the work view.
+  const personalView = quotaProvider() === DEFAULT_PROVIDER;
+  if (personalView) limits = body as Limits;
   // THE DRAFT IS SPENT THE MOMENT THE POST LANDS, before the three refetches
   // below and not after them. They are the "extra" half of this function (see
   // the bargain below) and one of them was not wrapped: a calibration written
@@ -993,13 +1003,15 @@ async function submitCalibration(pct: number, submitId: number): Promise<void> {
   // `oninput`). That is the ordinary "the thing you asked for finished" case,
   // and an unsubmitted edit does not outlive the form it was typed into.
   if (calDraft?.submitId === submitId) calDraft = null;
+  if (!personalView) return;
   // Same bargain as `loadOverview`: the chart is an extra on a gauge that works
   // without it, so a failed refetch keeps the series we already had rather than
   // failing the calibration the user actually asked for.
   const [wk, fh] = await Promise.all([
-    getJSON<RecentModelSeries>(WEEKLY_SERIES_URL).catch(() => null),
+    getJSON<RecentModelSeries>(weeklySeriesUrl()).catch(() => null),
     getJSON<RecentModelSeries>(fiveHourSeriesUrl(limits)).catch(() => null),
   ]);
+  if (quotaProvider() !== DEFAULT_PROVIDER) return;
   if (wk) weeklySeries = wk;
   if (fh) fiveHourSeries = fh;
   // …and the history is an extra too, so it takes the same catch as the two
@@ -1649,7 +1661,11 @@ export function renderLimits(
   // the next paint so the phone strip's open state stops at the switch.
   const wrap = el("div", { class: "panel limits-panel", "data-provider": provider });
   const head = el("div", { class: "limits-head" });
-  head.append(el("h2", {}, "Usage limits"));
+  // The work view draws the same cards with different numbers, and on a phone
+  // the switch is inside a closed sheet, so the heading names the account.
+  head.append(
+    el("h2", {}, provider === "claude-work" ? "Usage limits · Claude work" : "Usage limits"),
+  );
 
   // ONE MEASURED SLOT AND TWO `n/a` CARDS. `/api/limits`'s QUOTA half is
   // Claude-only and unconditionally so — `l.snapshot` is the status line's own
@@ -1672,7 +1688,7 @@ export function renderLimits(
   // NO SNAPSHOT META AND NO CODEX SWITCH in this branch: both describe a Claude
   // status-line capture, and a stale badge over three `n/a`s would be a claim
   // about the freshness of nothing.
-  if (provider !== DEFAULT_PROVIDER) {
+  if (!hasClaudeQuota(provider)) {
     wrap.append(head);
     const cards = el("div", { class: "limit-cards" });
     const budget = opencodeBudgetCard(l.opencodeBudget);
@@ -1836,9 +1852,12 @@ export function renderLimits(
       el(
         "div",
         { class: "muted" },
-        "No rate-limit snapshot yet. Open a Claude Code session on the dashboard " +
-          "host with the status-line capture wired in. (Limits appear only for " +
-          "Pro/Max plans, not API-key auth.)",
+        provider === "claude-work"
+          ? "No rate-limit snapshot from the work profile yet. It arrives with that " +
+              "profile's transcripts once its status line runs the capture script."
+          : "No rate-limit snapshot yet. Open a Claude Code session on the dashboard " +
+              "host with the status-line capture wired in. (Limits appear only for " +
+              "Pro/Max plans, not API-key auth.)",
       ),
     );
     wrap.append(panel);
@@ -1938,7 +1957,7 @@ export function renderLimits(
       // A bare `n/a` beside a live weekly reads as a capture failure.
       s.fiveHourReported === false ? "No 5-hour limit on Ultra" : undefined,
     ),
-    fableCard(l.fable, weekly, l.quietHours, series),
+    fableCard(l.fable, weekly, l.quietHours, series, provider === DEFAULT_PROVIDER),
     weeklyCard,
   );
   // One visibility preference controls both Codex quota windows.
@@ -2086,10 +2105,12 @@ let overviewMetric: OverviewMetric = loadOverviewMetric();
  * control on the next 60s refresh with no invalidation of its own.
  */
 function providerSwitchAvailable(): boolean {
-  const present = summary?.providersPresent;
-  if (!present) return true;
-  return PROVIDERS.some((p) => p !== DEFAULT_PROVIDER && present.includes(p));
+  return offered().some((p) => p !== DEFAULT_PROVIDER);
 }
+
+/** The last list a batch carried: a flip nulls `summary` while the next one loads. */
+let providersSeen: string[] | undefined;
+const offered = () => providersOffered(summary?.providersPresent ?? providersSeen);
 
 const OVERVIEW_PROVIDER_KEY = "overviewProvider";
 function loadOverviewProvider(): Provider {
@@ -2110,6 +2131,15 @@ let overviewProvider: Provider = loadOverviewProvider();
  */
 function providerQuery(): string {
   return `provider=${overviewProvider}`;
+}
+
+/**
+ * Whose quota the limit cards read: the view's own subscription, and the
+ * personal one under opencode, which has none (that payload still carries the
+ * opencode allowance).
+ */
+function quotaProvider(): QuotaProvider {
+  return hasClaudeQuota(overviewProvider) ? overviewProvider : DEFAULT_PROVIDER;
 }
 
 /**
@@ -2785,7 +2815,7 @@ export function renderSeriesPanel(
   // the columns are counting. Gating the whole payload would have dropped it and
   // made a flat overnight stretch read as a stall.
   const provider = opts.provider ?? overviewProvider;
-  const quotaLim = provider === DEFAULT_PROVIDER ? lim : null;
+  const quotaLim = hasClaudeQuota(provider) ? lim : null;
   // Budget (Cost → `costBudgetUSD`, Tokens → `tokenBudget`, matching
   // `colTotals`' units), the gauge's printed integer, the reset and the week's
   // EFFECTIVE start — one seam, testable, one null check here.
@@ -4358,9 +4388,8 @@ let series: RecentModelSeries | null = null;
  */
 let weeklySeries: RecentModelSeries | null = null;
 /**
- * The 5-hour card's own burn-up series — see `limitspanel.ts`'s
- * `FIVE_HOUR_SERIES_URL`, which is where the two URLs and the choice between
- * them live.
+ * The 5-hour card's own burn-up series — see `fiveHourSeriesUrl` in
+ * `limitspanel.ts`, which picks between its two URLs.
  */
 let fiveHourSeries: RecentModelSeries | null = null;
 /**
@@ -4370,14 +4399,13 @@ let fiveHourSeries: RecentModelSeries | null = null;
  * literals is how the two heads drift apart. See `loadOverview` for what
  * `bucket=60` pins now that the ladder's own ≤7d rung is 60 too.
  */
-// `provider=claude` PINNED, not inherited from the switch. This series is the
-// weekly gauge's measured curve and the burn-chain projection's input, and that
-// gauge reads a Claude quota whatever the overview is pointed at. The route's
-// own default is Claude too, so this spelling is belt AND braces — deliberately,
-// because "the default happens to be right" is not a thing a reader of this line
-// can see, and the day someone re-points that default this URL must not move.
-const WEEKLY_SERIES_URL =
-  "/api/recent-series?window=weekly&bucket=60&provider=claude";
+// `quotaProvider()`, NOT the switch as is. This series is the weekly gauge's
+// measured curve and the burn-chain projection's input, so it must be the rows
+// of the subscription whose percentage the card shows: under opencode that is
+// still the personal one. Spelled out even where it equals the route's default,
+// because the day someone re-points that default this URL must not move.
+const weeklySeriesUrl = () =>
+  `/api/recent-series?window=weekly&bucket=60&provider=${quotaProvider()}`;
 let delegation: Delegation | null = null;
 let concurrency: Concurrency | null = null;
 /**
@@ -4634,17 +4662,18 @@ async function loadOverview(token: number): Promise<void> {
   // URLs fetch a byte-identical response and nothing dedupes them (measured:
   // 29,491 B either way). Kept because the toggle can move and this chart may
   // not; collapsing the pair is a follow-up, not a defect in either.
-  const weeklyPromise = getJSON<RecentModelSeries>(WEEKLY_SERIES_URL).catch(() => null);
+  const weeklyPromise = getJSON<RecentModelSeries>(weeklySeriesUrl()).catch(() => null);
   // And the 5-hour card's, on exactly the same terms — but off whichever URL
   // the window it is about is old enough for. See `fiveHourSeriesUrl`: this is
   // issued before `limits` is refreshed below, so it reads the payload from the
   // previous poll, which is what makes "one poll stale, in the safe direction"
   // the accuracy of the decision.
-  const fivePromise = getJSON<RecentModelSeries>(fiveHourSeriesUrl(limits)).catch(() => null);
-  // TEN OF THE TWELVE CARRY THE SWITCH. The two that do not are `/api/limits`
-  // and its calibration history: those read a Claude quota out of the
-  // status-line snapshot, there is no equivalent figure for another provider,
-  // and inventing one would be worse than the "n/a" `renderLimits` draws.
+  const quota = quotaProvider();
+  const fivePromise = getJSON<RecentModelSeries>(fiveHourSeriesUrl(limits, quota)).catch(() => null);
+  // TEN OF THE TWELVE CARRY THE SWITCH AS IS. `/api/limits` carries the QUOTA's
+  // subscription instead (`quotaProvider`): opencode has no equivalent figure,
+  // and inventing one would be worse than the "n/a" `renderLimits` draws. The
+  // calibration history is the personal account's and takes no provider.
   const pq = providerQuery();
   const [s, p, m, a, sk, mc, l, c, r, sr, dg, cc] = await Promise.all([
     getJSON<Summary>(`/api/summary?${pq}`),
@@ -4653,7 +4682,7 @@ async function loadOverview(token: number): Promise<void> {
     getJSON<{ agents: AgentTypeTotals[] }>(`/api/agents?${pq}`),
     getJSON<{ tags: TagTotals[] }>(`/api/tags?kind=skill&${pq}`),
     getJSON<{ tags: TagTotals[] }>(`/api/tags?kind=mcp&${pq}`),
-    getJSON<Limits>("/api/limits"),
+    getJSON<Limits>(`/api/limits?provider=${quota}`),
     getJSON<{ weeks: CalWeek[] }>("/api/limits/calibration"),
     getJSON<RecentUsage>(`/api/recent?window=${overviewWindow}&${pq}`),
     getJSON<RecentModelSeries>(`/api/recent-series?window=${overviewWindow}&${pq}`),
@@ -4683,6 +4712,7 @@ async function loadOverview(token: number): Promise<void> {
   acceptLive(lv);
   delegation = dg;
   summary = s;
+  providersSeen = s.providersPresent;
   projects = p.projects;
   models = m.models;
   agentTypes = a.agents;
@@ -4952,7 +4982,7 @@ function renderWindowBar({
   // Last because it is the least often touched of the three (a window is a
   // per-question choice, a provider a per-session one) and the two that move
   // together should stay adjacent.
-  if (showProvider && providerSwitchAvailable()) bar.append(providerSeg());
+  if (showProvider && providerSwitchAvailable()) bar.append(providerSeg("provider-seg"));
 
   if (showTotal) bar.append(windowBarTotal());
   return bar;
@@ -4982,7 +5012,8 @@ function windowButton(
 }
 
 /**
- * THE PROVIDER SWITCH — `Claude Code | opencode`, in the header bar at desktop
+ * THE PROVIDER SWITCH — `Claude Code | Claude work | opencode`, each drawn only
+ * where the host has its rows (`providersOffered`), in the header bar at desktop
  * and in the picker sheet on a phone, exactly where the metric toggle sits.
  *
  * A `.seg`, REUSED AND NOT RESTYLED. The stylesheet gains nothing for this
@@ -4991,14 +5022,14 @@ function windowButton(
  * toggle are, in the same bar, and everything it changes is what the panels
  * COUNT rather than which panels there are.
  *
- * TWO SEGMENTS, NOT A CHECKBOX, and no "both" option. The two corpora do not
- * share a "Since reset" span (`PROVIDER_RESET_PHRASE`) — one resets weekly and
- * one on the 1st — so a combined column would have to pick one reset and be
+ * SEGMENTS, NOT A CHECKBOX, and no "both" option. The corpora do not share a
+ * "Since reset" span — each Claude subscription has its own weekly reset and
+ * opencode's is the 1st — so a combined column would have to pick one reset and be
  * wrong about the other half of its own total.
  */
 function providerSeg(extraClass = "", after?: (changes: boolean) => void): HTMLElement {
   const seg = el("div", { class: extraClass ? `seg ${extraClass}` : "seg" });
-  for (const p of PROVIDERS) {
+  for (const p of offered()) {
     const b = el(
       "button",
       {
