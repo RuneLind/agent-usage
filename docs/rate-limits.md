@@ -42,6 +42,11 @@ hourly cache's invalidation mark for a non-Claude row — those cached hours hol
 Claude spend, which an opencode row cannot be in. So ingesting opencode on a
 machine changes no gauge, no projection and no calibration on it.
 
+**Nor does a work-subscription row.** The same queries scope on
+[`messages.corpus`](./architecture.md#the-subscription-dimension), and a
+snapshot from an `accountRoots` tree never enters the pool below. A work row
+does move the invalidation mark, which costs a rebuild and changes no number.
+
 **Most-advanced-wins, not freshest-wins.** Claude Code re-renders an *idle*
 session's status line using the `rate_limits` from that session's last API turn,
 so a lagging payload can land on disk with a brand-new capture timestamp. Picking

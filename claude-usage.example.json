@@ -36,5 +36,8 @@
       "sshTarget": "macpro:.claude/projects/",
       "root": "data/remote/macpro"
     }
+  ],
+  "accountRoots": [
+    { "account": "work", "host": "macpro", "root": "data/remote/macpro-work" }
   ]
 }

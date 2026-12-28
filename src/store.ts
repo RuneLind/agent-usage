@@ -308,8 +308,9 @@ const TOTALS_VIEWS_SQL = `
 -- (per-model rates + cache multipliers), so the query helpers below fold these
 -- groupings through the pricing table; these views exist for ad-hoc SQL use.
 --
--- CLAUDE-ONLY, by the default-deny rule. The _all pair below is the
--- all-providers surface.
+-- CLAUDE-ONLY, by the default-deny rule, and BOTH subscriptions: day_totals
+-- exceeds the dashboard's personal totals once a work root is ingested. The
+-- _all pair below is the all-providers surface.
 CREATE VIEW IF NOT EXISTS day_totals AS
   SELECT local_date AS date,
          SUM(input) AS input, SUM(output) AS output,
@@ -371,7 +372,9 @@ CREATE VIEW IF NOT EXISTS project_totals_all AS
  * these in SCHEMA, `test/codex-ingest.test.ts`'s migration-6 fixture failed with
  * "no such column: provider".)
  *
- * So the `provider-covering-indexes` migration is their only writer, and that is
+ * (Migration 22 has since replaced both; see `CORPUS_INDEXES_SQL`.)
+ *
+ * So the `provider-covering-indexes` migration was their only writer, and that is
  * also what makes a column-list edit reach a deployed database: `CREATE INDEX IF
  * NOT EXISTS` is a no-op against an index that already carries the name whatever
  * its COLUMNS are, so re-running SCHEMA could never have updated them anyway.
@@ -2500,8 +2503,9 @@ export class SqliteStore
     // body it was written from.
     //
     // CORPUS IS FIRST-SEEN-WINS within a provider, unlike `host`: a transcript
-    // copied into the other profile to be continued there re-offers messages the
-    // first subscription already paid for.
+    // copied into the other profile to be continued there re-offers messages
+    // already stored under the subscription that paid. First SEEN, not first
+    // billed: when one pass meets both copies, the personal root is read first.
     this.upsertStmt = this.own(this.db.query(
       `INSERT INTO messages
          (message_id, request_id, timestamp, local_date, model, provider, host,
@@ -3586,7 +3590,7 @@ export class SqliteStore
    * Ninth upgrade: re-cover the two hot indexes, now that the reads above them
    * name `provider` in their WHERE.
    *
-   * THE ONLY WRITER of these two indexes, on every kind of database: SCHEMA
+   * Until migration 22 replaced them, THE ONLY WRITER of these two indexes: SCHEMA
    * cannot carry them (they name `provider`, which migration 7 adds after SCHEMA
    * runs — see `HOT_INDEXES_SQL`), and `CREATE INDEX IF NOT EXISTS` matches on
    * the NAME, so re-running SCHEMA would be a no-op against an existing index
@@ -4561,6 +4565,9 @@ export class SqliteStore
     // invalidates on it (`limits.ts` reads only `oldestWriteMs` and
     // `dataVersion`), and a scoped seq would lie about what the process did.
     this.msgWriteSeq++;
+    //
+    // A WORK row moves the mark too: under first-seen-wins it can rewrite the
+    // tokens of a row stored as personal.
     if (provider === DEFAULT_PROVIDER) {
       const writtenMs = Date.parse(row.timestamp);
       const reachesTo = Number.isFinite(writtenMs) ? writtenMs : 0;
@@ -4615,7 +4622,7 @@ export class SqliteStore
    * Claude message rows") would otherwise be counting opencode rows as Claude
    * ones. Callers take one of these around the opencode pass and subtract.
    *
-   * Answered off `idx_messages_timestamp`, whose second column is `provider`, so
+   * Answered off `idx_messages_timestamp`, whose last column is `provider`, so
    * it is a covering index SCAN rather than a table scan — still a scan of every
    * index entry, which is what the cost is: re-measured 2026-08-31 on the
    * 339k-row production database, ~9 ms warm (8.6-9.9 ms over 15 runs). Cheap
@@ -8544,7 +8551,7 @@ export class SqliteStore
    * job in `/metrics`.
    */
   lastMessageByHost(): Array<{ host: string; iso: string }> {
-    // Answered off `idx_messages_host_timestamp`, which carries `provider` as a
+    // Answered off `idx_messages_host_timestamp`, which carries `corpus` as a
     // third column PRECISELY so the predicate below keeps this a COVERING scan —
     // see `HOT_INDEXES_SQL` for the measurement (82-96 ms uncovered, 25 ms
     // covered) and the /metrics TTL it retired.

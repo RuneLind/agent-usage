@@ -11,7 +11,8 @@
 //
 // TWO SOURCES, and the config above both:
 //   1. This host's checkouts: the first `cwd` of one transcript per project
-//      directory of the local tree (`transcriptCwds`), folded to its git root,
+//      directory of each local tree, the personal one and any local `accountRoots`
+//      (`transcriptCwds`), folded to its git root,
 //      asked for its `origin`. A second checkout whose sessions share a
 //      project directory with another is not seen.
 //   2. The confirm exports pushed from other hosts: each lists `{slug, path}`

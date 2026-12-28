@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadConfig, parseConfig, rootsFromConfig } from "../src/config";
@@ -82,12 +82,19 @@ describe("which reads split by subscription", () => {
       ["modelSplit", (c) => s.modelSplit(undefined, c)[0]!.totalTokens],
       ["recentByProjectModel", (c) => s.recentByProjectModel(FROM, TO, undefined, c).projects[0]!.tokens],
       ["agentTypeTotals", (c) => s.agentTypeTotals(undefined, undefined, c).reduce((n, a) => n + a.totalTokens, 0)],
+      ["recentByModelBuckets", (c) =>
+        s.recentByModelBuckets(FROM, TO, 60, undefined, c).buckets.reduce(
+          (n, b) => n + Object.values(b.models).reduce((m, u) => m + u.tokens, 0), 0)],
+      ["hourTotalsByProject", (c) =>
+        s.hourTotalsByProject({ from: FROM, provider: c }).reduce((n, h) => n + h.totalTokens, 0)],
     ];
     for (const [name, read] of both) {
       expect([name, read(), read("claude-work")]).toEqual([name, 100, 7]);
     }
     expect(s.activityRows(FROM, TO)).toHaveLength(1);
     expect(s.activityRows(FROM, TO, "claude-work")).toHaveLength(2);
+    expect(s.delegationByModel(FROM, TO).reduce((n, d) => n + d.messages, 0)).toBe(1);
+    expect(s.delegationByModel(FROM, TO, "claude-work").reduce((n, d) => n + d.messages, 0)).toBe(2);
     expect(s.tagTotals("skill")).toEqual([]);
     expect(s.tagTotals("skill", undefined, undefined, "claude-work")[0]!.totalTokens).toBe(3);
   });
@@ -120,7 +127,22 @@ describe("which reads split by subscription", () => {
   });
 });
 
-test("a message stays with the subscription that was billed first", () => {
+test("a message whose provider changes takes the new provider's corpus", () => {
+  const s = newStore();
+  s.upsert(row("m1", "work"));
+  s.upsert(row("m1", undefined, { provider: "opencode" }));
+  expect(s.db.query("SELECT provider AS p, corpus AS c FROM messages").get()).toEqual({ p: "opencode", c: "opencode" });
+});
+
+test("a work row still invalidates cached personal hours: it can rewrite a personal row's tokens", () => {
+  const s = newStore();
+  s.upsert(row("m1"));
+  s.takeMessagesWriteMark();
+  s.upsert(row("m1", "work", { input: 200 }));
+  expect(s.takeMessagesWriteMark().oldestWriteMs).toBe(Date.parse("2026-12-28T10:00:00.000Z"));
+});
+
+test("a message stays with the subscription it was first stored under", () => {
   const s = newStore();
   s.upsert(row("m1"));
   s.upsert(row("m1", "work", { input: 200 }));
@@ -226,7 +248,7 @@ test("the scanner stamps a root's account on its rows", () => {
   ]);
 });
 
-test("a work snapshot, however full, never reaches the personal limit cards", async () => {
+test("a work tree reaches neither the personal limit cards nor the transport gauge", async () => {
   const now = Math.floor(Date.now() / 1000);
   const snap = (used: number, resetsAt: number) => ({
     ts: now,
@@ -239,7 +261,9 @@ test("a work snapshot, however full, never reaches the personal limit cards", as
   const tree = (name: string, used: number, resetsAt: number) => {
     const d = join(dir, name, ".claude-usage-ratelimits");
     mkdirSync(d, { recursive: true });
-    writeFileSync(join(d, "macpro.json"), JSON.stringify(snap(used, resetsAt)));
+    const file = join(d, "macpro.json");
+    writeFileSync(file, JSON.stringify(snap(used, resetsAt)));
+    if (name === "personal") utimesSync(file, now - 500, now - 500);
     return join(dir, name);
   };
   const roots = [
@@ -257,6 +281,9 @@ test("a work snapshot, however full, never reaches the personal limit cards", as
     const body = await (await fetch(new URL("/api/limits", srv.url))).json();
     expect(body.snapshot.sevenDay.usedPercentage).toBe(20);
     expect(body.snapshot.fiveHour.usedPercentage).toBe(20);
+    const metrics = await (await fetch(new URL("/metrics", srv.url))).text();
+    const transport = metrics.split("\n").filter((l) => l.startsWith("claudeusage_remote_transport_timestamp_seconds{"));
+    expect(transport).toEqual([`claudeusage_remote_transport_timestamp_seconds{host="macpro"} ${now - 500}`]);
   } finally {
     srv.stop();
   }
@@ -264,12 +291,13 @@ test("a work snapshot, however full, never reaches the personal limit cards", as
 
 test("an opencode row from a writer that predates `corpus` is not filed as Claude", () => {
   const s = newStore();
+  s.upsert(row("c1"));
   s.db.exec(`INSERT INTO messages
       (message_id, request_id, timestamp, local_date, model, provider, host, project, session_id,
        source_file, input, output, cache_read, cache_write_5m, cache_write_1h, agent_id)
     VALUES ('old', '', '2026-12-28T10:00:00.000Z', '2026-12-28', 'gpt-5-codex', 'opencode', 'mini',
             '/p', 'oc', '/oc.db', 300, 0, 0, 0, 0, NULL)`);
-  expect(s.grandTotals().totalTokens).toBe(0);
+  expect(s.grandTotals().totalTokens).toBe(100);
   expect(s.grandTotals("opencode").totalTokens).toBe(300);
 });
 
