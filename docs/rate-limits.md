@@ -671,7 +671,9 @@ keeps an **append-only** hourly map (`windowHourly`), warm **~1-2 ms**:
   `now − REMOTE_SIGNAL_LAG_MS` — ingest ticks every minute and a pushed remote's
   last ~2.5 min are structurally absent from this DB — so the one or two hours
   inside that boundary are re-read live every request;
-* the series is clamped to the corpus's **first row** (`MIN(timestamp)`, ~15 µs).
+* the series is clamped to the corpus's **first row** (`MIN(timestamp)`:
+  microseconds for the personal subscription, ~16 ms on a 450,000-row table for
+  the work one, whose rows all sit at the new end).
   Hours before it are *unknown*, not idle. Read as idleness they are all
   (idle → idle) observations, they crush the chain's `ia` transition, and the
   model concludes you will not start again — measured on a 12-day corpus with a

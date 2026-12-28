@@ -10116,9 +10116,8 @@ export class SqliteStore
    * not overlap — opencode's are `ses_<26>`), which is why this is a guard
    * rather than a policy.
    *
-   * One `EXISTS` probe per known provider, the shape and the measurements
-   * `providersPresent` carries — with the session id in the predicate, so each
-   * probe stops inside `idx_messages_session` rather than scanning a corpus.
+   * One `EXISTS` probe per known provider, with the session id in the predicate,
+   * so each stops inside `idx_messages_session` rather than scanning a corpus.
    */
   sessionProviders(sessionId: string): string[] {
     const probe = this.db.query(

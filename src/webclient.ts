@@ -4485,8 +4485,8 @@ function addExpandToggle(
 
 /**
  * The twelve payloads the overview renders from, dropped together AND HANDED
- * BACK, with the limit cards' two curves held beside them. Spelled once because two callers need exactly this list and a list of
- * exceptions is a list to get wrong later — see `setOverviewProvider`, which
+ * BACK, with the limit cards' two curves held beside them. Spelled once because
+ * two callers need exactly this list and a list of exceptions is a list to get wrong later — see `setOverviewProvider`, which
  * puts the return value back when a flip fails, and `fallBackIfProviderAbsent`,
  * which drops the corpus it just refuted and ignores it. `renderRoute`'s guard
  * is a disjunction over the same twelve, so dropping them is what makes the
@@ -4500,6 +4500,7 @@ function addExpandToggle(
  * `renderRoute` guard together — a field nulled but left out of `held` is
  * silently never restored on a failed flip, and no test or type error
  * catches it (measured: such a mutant survives the whole webclient suite).
+ * The two curves are the exception, in `held` alone.
  * The return type is inferred on purpose — writing it out would be one more
  * hand-maintained list.
  */
@@ -4517,9 +4518,10 @@ function clearOverviewPayloads() {
     series,
     delegation,
     concurrency,
-    // Held but neither nulled nor in `renderRoute`'s guard: no card is painted
-    // before a whole batch replaces them. They belong to one subscription, so a
-    // failed switch has to put them back.
+    // Held, so a failed switch puts back the ones that match its percentages.
+    // Not in `renderRoute`'s guard, since a card draws without one, and NOT
+    // NULLED: the Codex switch redraws the cards on screen while a flip loads,
+    // and its 5-hour card reads this binding.
     weeklySeries,
     fiveHourSeries,
   };
@@ -4571,25 +4573,43 @@ function restoreOverviewPayloads(held: ReturnType<typeof clearOverviewPayloads>)
 }
 
 /**
- * The stored preference against the corpora the machine actually holds: null when
- * it stands, and what the page held under it when it was refuted and has just
- * been put back to `claude`.
+ * The stored preference against the corpora the machine actually holds: `true`
+ * when the preference was refuted and has just been put back to `claude`.
+ *
+ * THE PREFERENCE, THE HELD PAYLOADS AND THE SCREEN MOVE TOGETHER, and nothing
+ * puts them back. A page left under the old view's name while the preference
+ * had moved swallowed the click away from it and took the personal live panel;
+ * one restored after a failure came back under a project page or a window the
+ * reader had since chosen.
  *
  * ABSENT `providersPresent` CHANGES NOTHING — an older server does not answer
  * the question, and treating silence as absence would drop the switch on every
  * host that has both (see `Summary.providersPresent`).
  */
-function fallBackIfProviderAbsent(
-  present: string[] | undefined,
-): ReturnType<typeof clearOverviewPayloads> | null {
-  if (!present || overviewProvider === DEFAULT_PROVIDER) return null;
-  if (present.includes(overviewProvider)) return null;
+function fallBackIfProviderAbsent(present: string[] | undefined): boolean {
+  if (!present || overviewProvider === DEFAULT_PROVIDER) return false;
+  if (present.includes(overviewProvider)) return false;
+  const gone = PROVIDER_LABELS[overviewProvider];
   overviewProvider = DEFAULT_PROVIDER;
   writePref(OVERVIEW_PROVIDER_KEY, DEFAULT_PROVIDER);
-  // What the refuted corpus left behind goes with it: `renderDetail` reads the
-  // held project list, which would be drawn under the provider that replaced it.
-  return clearOverviewPayloads();
+  // `renderDetail` reads the held project list, which would be drawn under the
+  // provider that replaced it.
+  clearOverviewPayloads();
+  // Only the overview's own page: a project page is already the personal one.
+  if (document.querySelector(".layout")) {
+    fallbackNotice = el(
+      "div",
+      { class: "muted" },
+      `${gone} has no data on this host now. Loading ${PROVIDER_LABELS[DEFAULT_PROVIDER]}…`,
+    );
+    setWindowBar(null);
+    app.replaceChildren(fallbackNotice);
+  }
+  return true;
 }
+
+/** What stands in for the overview between a fallback and the batch after it. */
+let fallbackNotice: HTMLElement | null = null;
 
 /**
  * The same question for a route that loads no summary of its own — the project
@@ -4713,23 +4733,7 @@ async function loadOverview(token: number): Promise<void> {
   // ONE re-entry at most: the fallback IS the default, so the condition cannot
   // hold on the second pass. The token is reused rather than bumped, so a click
   // that landed during the first batch still supersedes both.
-  const was = overviewProvider;
-  const held = fallBackIfProviderAbsent(s.providersPresent);
-  if (held) {
-    try {
-      return await loadOverview(token);
-    } catch (err) {
-      // As in `setOverviewProvider`: a fallback that did not load did not happen.
-      // The screen still shows the old view, so the preference has to agree with
-      // it, or a click on the personal view is swallowed as already active.
-      if (token === overviewReq) {
-        overviewProvider = was;
-        writePref(OVERVIEW_PROVIDER_KEY, was);
-        restoreOverviewPayloads(held);
-      }
-      throw err;
-    }
-  }
+  if (fallBackIfProviderAbsent(s.providersPresent)) return loadOverview(token);
   weeklySeries = wk;
   fiveHourSeries = fh;
   // This request was issued before twelve others were awaited, so it is very
@@ -4882,7 +4886,7 @@ async function setOverviewProvider(p: Provider): Promise<void> {
   writePref(OVERVIEW_PROVIDER_KEY, p);
   // What the page was showing, kept for the failure path above — taken by the
   // nulling itself, which is what makes the restore below provably the same
-  // twelve fields (see `restoreOverviewPayloads`).
+  // fields (see `restoreOverviewPayloads`).
   const held = clearOverviewPayloads();
   const token = ++overviewReq;
   seriesError = null;
@@ -9225,6 +9229,9 @@ async function refreshOverview(): Promise<void> {
     // Keep showing the last good data; a transient poll failure shouldn't
     // blank the dashboard. It'll retry on the next tick.
     console.error("overview refresh failed", err);
+    // Unless this tick's fallback took that data down: then the route render
+    // tries once more, and says so if it fails too.
+    if (token === overviewReq && fallbackNotice?.isConnected) void renderRoute();
     return;
   } finally {
     setRefreshing(false);

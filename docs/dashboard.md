@@ -1263,6 +1263,11 @@ budget and its calibration (the slot shows measured spend with no gauge), the
 account yet. Plans, the pipeline ledger, a session's drill-down and search
 always count both subscriptions, whichever view is on.
 
+When that happens to a view already on screen, the page is replaced at once by a
+line naming the view that went away, until the personal batch lands. If that
+batch fails it is tried once more and then reported as an error, and the next
+60 s refresh recovers.
+
 **A host can hide a corpus it holds.** `config.hiddenProviders` (for example
 `["opencode"]`; see [cross-machine config](./cross-machine.md#config)) drops
 those providers from `providersPresent`, so the switch does not offer them (and is
