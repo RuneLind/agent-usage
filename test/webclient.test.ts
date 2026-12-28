@@ -1247,6 +1247,197 @@ describe("the client's entry seam", () => {
     }
   });
 
+  // The two Claude subscriptions on one mounted page. Every payload that names an
+  // account differs by it: 22% and a 3-bucket week for the personal one, 77% and
+  // 7 buckets for the work one, so a mix is visible in what the page draws.
+  describe("the two subscriptions never mix on the page", () => {
+    const DAY = 86_400;
+    const PCT: Record<string, number> = { claude: 22, "claude-work": 77 };
+    const WEEK_BUCKETS: Record<string, number> = { claude: 3, "claude-work": 7 };
+    let present: string[];
+    /** Holds a response back; a rejected promise makes that request fail. */
+    let gate: (u: URL, method: string) => Promise<void> | undefined;
+    let asked: string[] = [];
+    let outerFetch: typeof globalThis.fetch;
+
+    const limitsOf = (p: string) => {
+      const now = Math.floor(Date.now() / 1000);
+      const w = {
+        usedPercentage: PCT[p], usedPercentageFine: null, resetsAt: now + DAY,
+        resetsInSeconds: DAY, windowStartSec: now - 6 * DAY, estimate: null, pace: null,
+      };
+      return {
+        ...(API["/api/limits"] as object),
+        codex: null, codexFiveHour: null, quietHours: [], opencodeBudget: null, weeklyReset: null,
+        snapshot: {
+          host: "macpro", capturedAt: new Date().toISOString(), ageSeconds: 1, stale: false,
+          modelId: "m", modelDisplay: "M", fiveHourReported: true, fiveHour: w, sevenDay: w,
+        },
+      };
+    };
+    const seriesFor = (u: URL) => {
+      const start = Date.now() - 6 * DAY * 1000;
+      const n = WEEK_BUCKETS[u.searchParams.get("provider") ?? "claude"] ?? 1;
+      return {
+        ...(API["/api/recent-series"] as object),
+        window: u.searchParams.get("window"),
+        sinceIso: new Date(start).toISOString(),
+        buckets: Array.from({ length: n }, (_, i) => ({
+          start: new Date(start + i * 12 * 3_600_000).toISOString(),
+          models: { "claude-opus-5": { tokens: 10, costUSD: 1 } },
+          messages: 1, input: 1, output: 0, cacheRead: 0,
+        })),
+      };
+    };
+    const answer = (u: URL): unknown => {
+      if (u.pathname === "/api/summary")
+        return { ...(API["/api/summary"] as object), providersPresent: present };
+      if (u.pathname === "/api/limits") return limitsOf(u.searchParams.get("provider") ?? "claude");
+      // The two POSTs answer the personal payload, as the server does.
+      if (u.pathname === "/api/limits/calibrate") return limitsOf("claude");
+      if (u.pathname === "/api/recent-series") return seriesFor(u);
+      return API[u.pathname];
+    };
+
+    const deferred = () => {
+      let resolve!: () => void, reject!: (e: Error) => void;
+      const promise = new Promise<void>((a, b) => ((resolve = a), (reject = b)));
+      promise.catch(() => {});
+      return { promise, resolve, reject };
+    };
+    const viewButton = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>("#hwindow .provider-seg button")].find(
+        (b) => b.textContent === label,
+      );
+    const activeView = () =>
+      document.querySelector("#hwindow .provider-seg button.active")?.textContent;
+    const heading = () => document.querySelector(".limits-panel h2")?.textContent;
+    const weeklyCard = () => document.querySelector(".limits-panel .limit-card:last-child")!;
+    /** Points in the weekly card's curve, which grow with the series' buckets. */
+    const curvePoints = () =>
+      weeklyCard().querySelector('path[fill="none"]')!.getAttribute("d")!.split(/[ML]/).length;
+    const pause = () => new Promise((r) => setTimeout(r, 30));
+
+    async function showView(label: string, title: string): Promise<void> {
+      if (activeView() !== label) viewButton(label)!.click();
+      await settle(() => activeView() === label && heading() === title);
+      expect(heading()).toBe(title);
+    }
+    const showPersonal = () => showView("Claude Code", "Usage limits");
+    const showWork = () => showView("Claude work", "Usage limits · Claude work");
+
+    beforeEach(async () => {
+      outerFetch = globalThis.fetch;
+      present = ["claude", "claude-work"];
+      gate = () => undefined;
+      asked = [];
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        const u = new URL(String(input), "http://localhost:8787/");
+        asked.push(u.pathname + u.search);
+        const body = answer(u);
+        await gate(u, init?.method ?? "GET");
+        return body === undefined
+          ? new Response("not found", { status: 404 })
+          : new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
+      }) as typeof globalThis.fetch;
+      await mounted();
+      // A refresh under THIS stub, so the page holds its payloads and its switch.
+      tickFns.get(60_000)!();
+      await settle(() => viewButton("Claude work") !== undefined);
+      await showPersonal();
+    });
+    afterEach(async () => {
+      gate = () => undefined;
+      present = ["claude", "claude-work"];
+      if (viewButton("Claude Code")) await showPersonal();
+      globalThis.fetch = outerFetch;
+    });
+
+    /** Type a Desktop reading and press Save. */
+    function saveCalibration(): void {
+      click(document.querySelector(".cal-open")!);
+      const input = document.querySelector<HTMLInputElement>(".cal-input")!;
+      input.value = "30";
+      input.dispatchEvent(new Event("input"));
+      click(document.querySelector(".cal-save")!);
+    }
+
+    test("a batch issued for a view that fell back is dropped when it lands", async () => {
+      await showWork();
+      // The host stops offering the work view while a refresh for it is in flight.
+      const slow = deferred();
+      gate = (u) => (u.pathname === "/api/recent" ? slow.promise : undefined);
+      tickFns.get(60_000)!();
+      await pause();
+      present = ["claude"];
+      location.hash = `#/project/${encodeURIComponent(PROJECT)}`;
+      await settle(() => document.querySelector(".limits-panel") === null);
+      await pause();
+      gate = () => undefined;
+      slow.resolve();
+      await pause();
+      location.hash = "";
+      await settle(() => document.querySelector(".limits-panel") !== null);
+      expect(heading()).toBe("Usage limits");
+      expect(weeklyCard().textContent).toContain("22%");
+      expect(weeklyCard().textContent).not.toContain("77%");
+    });
+
+    test("a fallback whose own fetch fails leaves no work figure to repaint", async () => {
+      await showWork();
+      present = ["claude"];
+      // The tick's work batch lands and refutes the view; the personal batch it
+      // starts instead fails.
+      gate = (u) =>
+        u.pathname === "/api/limits" && u.searchParams.get("provider") === "claude"
+          ? Promise.reject(new Error("down"))
+          : undefined;
+      const logged = spyOn(console, "error").mockImplementation(() => {});
+      try {
+        tickFns.get(60_000)!();
+        await settle(() => logged.mock.calls.length > 0);
+      } finally {
+        logged.mockRestore();
+      }
+      gate = () => undefined;
+      const metric = (label: string) =>
+        [...document.querySelectorAll<HTMLElement>("#hwindow button")].find((b) => b.textContent === label)!;
+      metric("Tokens").click();
+      await settle(() => heading() === "Usage limits");
+      expect(heading()).toBe("Usage limits");
+      expect(weeklyCard().textContent).toContain("22%");
+      metric("Cost").click();
+      await pause();
+    });
+
+    test("a failed switch puts back the curves of the view it returns to", async () => {
+      const post = deferred();
+      gate = (_u, method) => (method === "POST" ? post.promise : undefined);
+      saveCalibration();
+      await showWork();
+      const workPoints = curvePoints();
+      // Switch back, with the batch and the calibration history held; the saved
+      // calibration then lands and writes the personal curves; then the batch fails.
+      const summary = deferred();
+      const history = deferred();
+      gate = (u, method) =>
+        method === "POST" ? post.promise
+        : u.pathname === "/api/summary" ? summary.promise
+        : u.pathname === "/api/limits/calibration" ? history.promise
+        : undefined;
+      viewButton("Claude Code")!.click();
+      await pause();
+      post.resolve();
+      await pause();
+      summary.reject(new Error("down"));
+      await settle(() => activeView() === "Claude work");
+      await pause();
+      expect(heading()).toBe("Usage limits · Claude work");
+      expect(weeklyCard().textContent).toContain("77%");
+      expect(curvePoints()).toBe(workPoints);
+      history.resolve();
+    });
+  });
 });
 
 // --- the weekly gauge's burn-up chart ----------------------------------------

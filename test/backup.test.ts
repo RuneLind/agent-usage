@@ -100,6 +100,18 @@ describe("backupStateFiles", () => {
     expect(readFileSync(written[1]!, "utf8")).toBe("{trunca");
   });
 
+  test("copies the work subscription's gauge record and its asides", () => {
+    writeFileSync(join(dir, "weekly-gauge.work.json"), '{"weeks":[2]}');
+    writeFileSync(join(dir, "weekly-gauge.work.json.corrupt-1786267082872"), "{trunca");
+    const { written, failed } = backupStateFiles(db, dest, "2026-08-03-0905");
+    expect(failed).toBe(0);
+    expect(written).toEqual([
+      join(outDir, "weekly-gauge.work-2026-08-03-0905.json"),
+      join(outDir, "weekly-gauge.work.json.corrupt-1786267082872"),
+    ]);
+    expect(readFileSync(written[0]!, "utf8")).toBe('{"weeks":[2]}');
+  });
+
   test("refuses to overwrite, and reports the failure rather than swallowing it", () => {
     writeFileSync(join(dir, "weekly-gauge.json"), '{"weeks":[]}');
     writeFileSync(join(outDir, "weekly-gauge-2026-08-03-0905.json"), "MINE");

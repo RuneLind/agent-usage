@@ -4485,9 +4485,9 @@ function addExpandToggle(
 
 /**
  * The twelve payloads the overview renders from, dropped together AND HANDED
- * BACK. Spelled once because two callers need exactly this list and a list of
+ * BACK, with the limit cards' two curves held beside them. Spelled once because two callers need exactly this list and a list of
  * exceptions is a list to get wrong later — see `setOverviewProvider`, which
- * puts the return value back when a flip fails, and `reconcileProviderPref`,
+ * puts the return value back when a flip fails, and `fallBackIfProviderAbsent`,
  * which drops the corpus it just refuted and ignores it. `renderRoute`'s guard
  * is a disjunction over the same twelve, so dropping them is what makes the
  * next overview render refetch.
@@ -4517,6 +4517,11 @@ function clearOverviewPayloads() {
     series,
     delegation,
     concurrency,
+    // Held but neither nulled nor in `renderRoute`'s guard: no card is painted
+    // before a whole batch replaces them. They belong to one subscription, so a
+    // failed switch has to put them back.
+    weeklySeries,
+    fiveHourSeries,
   };
   summary = null;
   projects = null;
@@ -4558,6 +4563,8 @@ function restoreOverviewPayloads(held: ReturnType<typeof clearOverviewPayloads>)
     series,
     delegation,
     concurrency,
+    weeklySeries,
+    fiveHourSeries,
     ...rest
   } = held);
   void rest;
@@ -4576,6 +4583,10 @@ function fallBackIfProviderAbsent(present: string[] | undefined): boolean {
   if (present.includes(overviewProvider)) return false;
   overviewProvider = DEFAULT_PROVIDER;
   writePref(OVERVIEW_PROVIDER_KEY, DEFAULT_PROVIDER);
+  // What the refuted corpus left behind goes with it: `renderDetail` reads the
+  // held project list, and any repaint would draw a work percentage under the
+  // personal heading if the refetch that follows a fallback fails.
+  clearOverviewPayloads();
   return true;
 }
 
@@ -4631,12 +4642,9 @@ async function reconcileProviderPref(): Promise<void> {
   const s = await getJSON<Summary>(`/api/summary?${providerQuery()}`).catch(() => null);
   if (token !== routeReq) return; // a newer route owns the page — see above
   if (!s || !fallBackIfProviderAbsent(s.providersPresent)) return;
-  // AND WHATEVER THE REFUTED CORPUS LEFT BEHIND GOES WITH IT. `renderDetail`
-  // reads the project list out of `projects` when it has one (that is how the
-  // tab badge avoids a second request), so a held opencode list would have been
-  // reused verbatim under the provider that just replaced it — and the overview
-  // this page is one click from would have painted eleven more of the same.
-  clearOverviewPayloads();
+  // A batch still in flight was issued for the refuted view; without this it
+  // lands under the personal one.
+  overviewReq++;
 }
 
 /**

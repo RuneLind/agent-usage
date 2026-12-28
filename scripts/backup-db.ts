@@ -48,6 +48,7 @@ import {
 } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DEFAULT_CALIBRATION_PATH, DEFAULT_WEEKLY_GAUGE_PATH } from "../src/limits";
+import { accountGaugePath } from "../src/weeklygauge";
 import { DEFAULT_WEEKLY_RESET_PATH } from "../src/weeklyreset";
 import { Database } from "bun:sqlite";
 import { absPath, flagValue } from "./argv";
@@ -139,7 +140,8 @@ export function backupDb(db: string, dest: string): BackupResult {
  * The small JSON state files that live beside the DB. Neither can be rebuilt
  * from the transcripts the way `usage.db` can: `fable-calibration.json` holds
  * Desktop readings taken by hand, `weekly-gauge.json` holds percentages the
- * status line reported once and overwrote (see `src/weeklygauge.ts`), and
+ * status line reported once and overwrote (see `src/weeklygauge.ts`; the work
+ * subscription's `weekly-gauge.work.json` likewise), and
  * `weekly-reset.json` holds counter resets an operator declared. The DB is
  * the thing this script exists for and the only thing that needs `VACUUM INTO`;
  * these ride along because a snapshot that captures only the REPRODUCIBLE half
@@ -152,6 +154,7 @@ export function backupDb(db: string, dest: string): BackupResult {
 const STATE_FILES = [
   DEFAULT_CALIBRATION_PATH,
   DEFAULT_WEEKLY_GAUGE_PATH,
+  accountGaugePath(DEFAULT_WEEKLY_GAUGE_PATH, "work"),
   DEFAULT_WEEKLY_RESET_PATH,
 ].map((p) => basename(p));
 
