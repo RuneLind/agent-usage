@@ -112,8 +112,7 @@ SERVE_HOST ?= 127.0.0.1
 #
 # The unit quotes `__HOST__` so that its empty case reaches the same guard the
 # plist's does. That fix depends on systemd preserving `""` as an empty argv
-# element, which is true but cannot be tested from this repo — there is no
-# systemd on macOS and none on the CI runner. This check does not depend on it:
+# element, which is true but untested here: no CI job starts systemd. This check does not depend on it:
 # it stops the empty value before either template is rendered, so the guarantee
 # holds on both arms whatever systemd's parser does with the quotes. The
 # quoting stays as the second layer, for a unit installed by hand.

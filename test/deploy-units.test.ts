@@ -3,8 +3,8 @@
 // `deploy/com.rune.agent-usage-serve.plist` (launchd, macOS) and
 // `deploy/agent-usage-serve.service` (systemd, Linux) describe the SAME job,
 // and the Makefile renders whichever one this host uses. Nothing else compares
-// them: CI runs `plutil -lint` on the plist and has no systemd to check the
-// unit with — `systemd-analyze verify` does not exist on the macOS runner — so
+// them: CI runs `plutil -lint` on the plist and no job checks the unit with
+// systemd, so
 // a `--port` changed in one file and not the other would ship two dashboards
 // that disagree about which port they are on, and both linters would stay
 // green. That is what this file is for, and it is why the assertions are about

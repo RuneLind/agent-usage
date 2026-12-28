@@ -71,11 +71,10 @@ worth being precise about what is covered:
 | `make lint`'s `plutil` half | yes | skipped, with a note (`LINT_STRICT=1` refuses) |
 | The `sync` CLI verb itself | yes | yes (portable — it shells out to `rsync`) |
 | The **sync / push / push-work / push-opencode / reap / confirm-export jobs** (the six non-serve plists: `make install-confirm-export` installs confirm-export, the rest go in by hand) | yes | **no** — macOS-only by choice, no unit counterpart |
-| CI | every push | shellcheck only |
+| CI | full suite, not a required check | full suite, required; shellcheck |
 
-Two caveats that matter more than the table. **CI runs the test suite on macOS
-only**, so the systemd arm is not continuously tested — `reap-sessions.sh` uses
-BSD `stat -f` and `ps -o lstart=`.
+Two caveats that matter more than the table. **No CI job starts
+systemd**, so the systemd arm is not continuously tested.
 What stands in for CI is `test/deploy-units.test.ts`, and it is worth being
 exact about what that does: it reads the unit **template** as text and compares
 it to the plist, so it catches drift between the two spellings and a missing
