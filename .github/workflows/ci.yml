@@ -1,11 +1,12 @@
 # CI for agent-usage.
 #
-# ONE macOS job, not two: a macOS job that never gets a runner turns the run red
-# with nothing wrong in the diff. The tests need macOS: scripts/reap-sessions.sh
-# reads `stat -f %m` and `ps -o lstart=` — BSD spellings that GNU coreutils
-# rejects — from tests that spawn the real script (test/reap-sessions.test.ts).
-# `plutil` is an Apple tool, so the plist lint runs there too. shellcheck needs
-# neither, so it runs on Ubuntu.
+# THREE jobs, and only the two Ubuntu ones are required checks on `main`. The
+# macOS job used to be required, and on 2026-12-28 runs waited 10 minutes or more
+# for a runner, or never got one, which blocked the merge. It still runs the whole
+# suite, on every PR and every push to main, because production is a Mac: SQLite,
+# `ps` and `stat` differ there. A red `macOS` job is a real failure, not noise.
+#
+# The reading below is from when `typecheck + test` ran on macOS.
 #
 # Reading taken 2026-09-06 over the 31 green runs among the 34 CREATED on
 # 2026-09-05: the `Run bun test` step took 63-88 s (median 74) and the whole
@@ -34,13 +35,11 @@ concurrency:
 
 jobs:
   test:
+    # `main` requires this check BY NAME, like the lint job below.
     name: typecheck + test
-    runs-on: macos-latest
-    # The default job timeout is 360 minutes. A wedged `bun test` (these suites
-    # spawn servers and sleep) would hold a macOS runner for six hours before
-    # anyone noticed; this job ran 73-105 s over the 31 green runs created on
-    # 2026-09-05 (read 2026-09-06, command in the header above), so the
-    # 15-minute bound leaves several times that as headroom.
+    runs-on: ubuntu-latest
+    # The default job timeout is 360 minutes, and these suites spawn servers and
+    # sleep: a wedged `bun test` should not hold a runner for six hours.
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -61,21 +60,39 @@ jobs:
       # 0 in silence when jq is missing (by design — they run off the status
       # line). Without jq their ~30 happy-path tests would therefore pass while
       # asserting on a body that was never built. Assert the tool instead of
-      # debugging that: jq ships in the macOS runner image, so this step is a
+      # debugging that: jq ships in the runner image, so this step is a
       # tripwire for the image changing under us, not an install.
+      - name: assert jq is present (the capture tests are vacuous without it)
+        run: command -v jq && jq --version
+      # The rederive-api-request tests need it, and the image does not promise it.
+      - name: install lsof if the image lacks it
+        run: command -v lsof || { sudo apt-get update && sudo apt-get install -y lsof; }
+      # `bun test` TRANSPILES rather than type-checks, so this is not redundant
+      # with the step below it — it is the only step that reads types at all.
+      - run: ./node_modules/.bin/tsc --noEmit
+      - name: Test desktop quota and HTTP recovery helpers
+        run: python3 -B -m unittest discover -s desktop/linux -p 'test_*.py' -v
+      - run: bun test
+
+  macos:
+    # NOT a required check: see the header.
+    name: macOS
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14 # the same pin as above
+      - run: bun install --frozen-lockfile
       - name: assert jq is present (the capture tests are vacuous without it)
         run: command -v jq && jq --version
       # The plist half of `make lint`; the `lint` job runs the other half.
       # LINT_STRICT=1 so a missing plutil is red, not a skip.
       - name: make lint-plist (plutil -lint)
         run: make lint-plist LINT_STRICT=1
-      # `bun test` TRANSPILES rather than type-checks, so this is not redundant
-      # with the step below it — it is the only step that reads types at all.
-      - run: ./node_modules/.bin/tsc --noEmit
       - name: Build and test native macOS menu bar app
         run: bash desktop/macos/build.sh
-      - name: Test desktop quota and HTTP recovery helpers
-        run: python3 -B -m unittest discover -s desktop/linux -p 'test_*.py' -v
       - run: bun test
 
   lint:

@@ -3253,10 +3253,10 @@ describe("one session-project rule", () => {
       dflt.db.query("PRAGMA cache_size").get() as { cache_size: number }
     ).cache_size;
     dflt.close();
-    // SQLite's own documented default, and the sign is the whole point of
-    // pinning it: 2,000 (POSITIVE) is 2,000 PAGES; the option writes a NEGATIVE
-    // value, which is KiB.
-    expect(sqliteDefault).toBe(2000);
+    // The build's own default: macOS's system SQLite says 2,000 (POSITIVE, PAGES),
+    // bun's bundled Linux one -2,000 (NEGATIVE, KiB). The option always writes a
+    // NEGATIVE value, which is KiB.
+    expect(sqliteDefault).toBe(process.platform === "darwin" ? 2000 : -2000);
     const big = new SqliteStore(join(dir, "cache-big.db"), {
       host: "h",
       pageCacheKiB: 65_536,

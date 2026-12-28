@@ -68,11 +68,13 @@ beforeEach(() => {
   stores = [];
   statements = [];
   onStatement = () => {};
+  const readers = new WeakSet<Database>();
   const spy = (name: "query" | "prepare" | "exec") => {
     const original = Database.prototype[name] as (...a: unknown[]) => unknown;
     const s = spyOn(Database.prototype, name).mockImplementation(function (this: Database, ...a: unknown[]) {
-      // Only the readers open through a URI.
-      if (this.filename.includes("mode=ro")) {
+      // Only `openOpencodeDb` probes a new handle with this statement.
+      if (a[0] === "SELECT 1") readers.add(this);
+      if (readers.has(this)) {
         statements.push(String(a[0]));
         onStatement(String(a[0]));
       }

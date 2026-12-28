@@ -97,8 +97,8 @@ test("a failed start or smoke after a good rebuild exits non-zero", () => {
 test("a failed backup skips the rebuild, still starts and smokes serve, and fails", () => {
   const r = make({ BACKUP_RC: "4" });
   expect(r.status).toBe(2);
-  expect(r.stderr).toMatch(/\[backup\] Error 4/);
-  expect(r.stderr).toMatch(/\[rebuild-pipeline\] Error 2/);
+  expect(r.stderr).toMatch(/\[(Makefile:\d+: )?backup\] Error 4/);
+  expect(r.stderr).toMatch(/\[(Makefile:\d+: )?rebuild-pipeline\] Error 2/);
   expect(steps()).toEqual(["stop", `backup ${dir}/default.db`, "start", "smoke"]);
 });
 

@@ -84,9 +84,9 @@ separate deployment (`netgate-monitoring`); don't add OTel plumbing here.
 - **`make backfill-search` order matters:** `make backup && make backfill-search`,
   immediately after deploying the code that creates the table. Rows written by the
   serve job first take the low rowids and the backfill refuses rather than misorder.
-- **CI runs the tests and the plist lint on macOS by necessity**: `plutil` has no Linux
-  equivalent and `reap-sessions.sh` uses BSD `stat -f` / `ps -o lstart=`. Only shellcheck
-  runs on Ubuntu, so **the Linux service arm has no CI at all.**
+- **CI's required checks run on Ubuntu; the `macOS` job is not required.** It reruns the
+  suite and adds `plutil` and the Swift app, so read it even though a merge does not
+  wait for it. **The Linux service arm still has no CI**: no job starts systemd.
   What stands in for it is `test/deploy-units.test.ts`,
   which reads the unit **template** as text and compares it to the plist — so it sees
   drift between the two spellings, and nothing about the file `sed` writes or how
