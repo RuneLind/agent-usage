@@ -262,20 +262,21 @@ printf '%s' "$input" | CLAUDE_USAGE_ACCOUNT=work CLAUDE_USAGE_HEARTBEAT_URL="htt
 
 Its `settings.json` needs the ten event hooks and the `Notification` one. This
 writes a copy with them added after the hooks already there. Run it once, since a
-second run adds them again:
+second run adds them again. `umask` keeps the copy private, since the file can hold
+tokens:
 
 ```bash
 SETTINGS="$HOME/.claude-work/settings.json"
 BASE="http://<dashboard>:8787"
 SCRIPTS="/ABS/PATH/scripts"
-jq --arg ev "CLAUDE_USAGE_ACCOUNT=work CLAUDE_USAGE_EVENT_URL=\"$BASE/api/event\" '$SCRIPTS/capture-hook-event.sh'" \
+(umask 077 && jq --arg ev "CLAUDE_USAGE_ACCOUNT=work CLAUDE_USAGE_EVENT_URL=\"$BASE/api/event\" '$SCRIPTS/capture-hook-event.sh'" \
    --arg attn "CLAUDE_USAGE_ATTENTION_URL=\"$BASE/api/attention\" '$SCRIPTS/capture-needs-attention.sh'" '
   def hook($matcher; $command): [{matcher: $matcher, hooks: [{type: "command", command: $command}]}];
   reduce ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
           "Stop", "SubagentStop", "SessionEnd", "PreCompact", "PostCompact") as $name
     (.; .hooks[$name] += hook(""; $ev))
   | .hooks.Notification += hook("permission_prompt|idle_prompt|agent_needs_input|worker_permission_prompt|elicitation_dialog|elicitation_url_dialog"; $attn)
-' "$SETTINGS" > "$SETTINGS.new"
+' "$SETTINGS" > "$SETTINGS.new")
 ```
 
 Compare the two files, then move the copy into place. Running sessions pick it up

@@ -2,7 +2,7 @@
 // keeps it, and what `/api/live` says about it.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOOK_EVENTS, parseHookEvent } from "../src/events";
@@ -148,7 +148,9 @@ test("the documented settings.json command adds the hooks beside the ones alread
   mkdirSync(join(home, ".claude-work"));
   const file = join(home, ".claude-work", "settings.json");
   const guard = { matcher: "Bash", hooks: [{ type: "command", command: "guard.sh" }] };
-  writeFileSync(file, JSON.stringify({ model: "m", hooks: { PreToolUse: [guard] } }));
+  const mine = { matcher: "idle_prompt", hooks: [{ type: "command", command: "mine.sh" }] };
+  writeFileSync(file, JSON.stringify({ model: "m", hooks: { PreToolUse: [guard], Notification: [mine] } }));
+  chmodSync(file, 0o600);
 
   const run = Bun.spawnSync({
     cmd: ["/bin/bash", "-c", script!],
@@ -156,19 +158,26 @@ test("the documented settings.json command adds the hooks beside the ones alread
   });
   expect(run.exitCode).toBe(0);
   const out = JSON.parse(readFileSync(`${file}.new`, "utf8"));
+  // The file can hold tokens, so the copy must not be readable by others either.
+  expect(statSync(`${file}.new`).mode & 0o077).toBe(0);
   expect(out.model).toBe("m");
   expect(out.hooks.PreToolUse[0]).toEqual(guard);
   expect(Object.keys(out.hooks).sort()).toEqual([...HOOK_EVENTS, "Notification"].sort());
   for (const name of HOOK_EVENTS) {
     const added = out.hooks[name].at(-1);
     expect(added.matcher).toBe("");
+    expect(added.hooks[0].type).toBe("command");
     expect(added.hooks[0].command).toMatch(
       /^CLAUDE_USAGE_ACCOUNT=work CLAUDE_USAGE_EVENT_URL="[^"]+\/api\/event" '[^']+\/capture-hook-event\.sh'$/,
     );
   }
-  const note = out.hooks.Notification[0];
+  expect(out.hooks.Notification[0]).toEqual(mine);
+  const note = out.hooks.Notification[1];
   // The same matcher the script's own header gives.
   const header = readFileSync(join(import.meta.dir, "..", "scripts", "capture-needs-attention.sh"), "utf8");
   expect(header).toContain(`"matcher": "${note.matcher}"`);
-  expect(note.hooks[0].command).toContain("/api/attention");
+  expect(note.hooks[0].type).toBe("command");
+  expect(note.hooks[0].command).toMatch(
+    /^CLAUDE_USAGE_ATTENTION_URL="[^"]+\/api\/attention" '[^']+\/capture-needs-attention\.sh'$/,
+  );
 });

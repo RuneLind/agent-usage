@@ -4418,6 +4418,12 @@ let concurrency: Concurrency | null = null;
  */
 let liveData: Live | null = null;
 let liveNode: HTMLElement | null = null;
+/**
+ * The view the overview on screen was drawn for. It differs from
+ * `overviewProvider` while a switch loads, and stays different when that load
+ * fails without a redraw, so the poll must repaint this one.
+ */
+let liveView: Provider = overviewProvider;
 
 /**
  * Accept a /api/live payload only if it is not OLDER than the one on screen.
@@ -5704,7 +5710,7 @@ async function renderRoute(): Promise<void> {
     // sets its roles at render time and nothing repaints it on a crossing, so
     // that trade (stated in its own comment) stands, unchanged and separate
     // from this one.
-    const livePanel = livePanelNode();
+    const livePanel = livePanelNode(overviewProvider);
     topRow.append(
       ...(livePanel ? [livePanel] : []),
       // The other half of `.row-top`, and the overview owns `seriesError`.
@@ -5807,6 +5813,7 @@ async function renderRoute(): Promise<void> {
     setWindowBar({ showProvider: true }); // the shared window toggle sits in the header
     app.replaceChildren(renderHeader(summary!), layout);
     liveNode = livePanel; // only now is it the node actually on screen
+    liveView = overviewProvider;
     restoreFocus(spot);
   } catch (err) {
     if (token !== routeReq) return;
@@ -9071,7 +9078,7 @@ async function refreshLive(): Promise<void> {
   // the dashboard's most expensive poll. `loadOverview`'s own `/api/live` is
   // deliberately NOT gated the same way, so that switching back to a Claude view
   // paints a live panel on the first batch rather than up to ten seconds later.
-  if (!hasClaudeQuota(overviewProvider)) return;
+  if (!hasClaudeQuota(liveView)) return;
   let next: Live;
   try {
     next = await getJSON<Live>("/api/live");
@@ -9098,9 +9105,9 @@ async function refreshLive(): Promise<void> {
  * overview takes when every session has gone stale. So this is the same null the
  * panel already returns on a quiet machine, and no call site learns a new case.
  */
-function livePanelNode(): HTMLElement | null {
-  if (!hasClaudeQuota(overviewProvider)) return null;
-  return renderLivePanel(liveData, limits, phoneViewport(), overviewProvider);
+function livePanelNode(view: Provider): HTMLElement | null {
+  if (!hasClaudeQuota(view)) return null;
+  return renderLivePanel(liveData, limits, phoneViewport(), view);
 }
 
 /**
@@ -9122,12 +9129,7 @@ function repaintLive(): void {
   // would repaint a phone's panel at the DESKTOP default ten seconds after the
   // route render drew it folded, and the reader would watch every fan-out
   // spring open by itself.
-  //
-  // NOT WHILE A VIEW SWITCH LOADS (its payloads are null until it lands): the
-  // page still shows the old view, and `overviewProvider` already names the new
-  // one. The route render that ends the switch draws the held payload.
-  if (!summary) return;
-  const panel = livePanelNode();
+  const panel = livePanelNode(liveView);
   if (liveNode?.isConnected) {
     // Since the panel became a scroll container in the top row (the 460px cap
     // in styles.ts), the swap has a scroll position to lose: swapLivePanel ends

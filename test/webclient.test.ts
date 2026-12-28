@@ -1486,6 +1486,51 @@ describe("the client's entry seam", () => {
       expect([liveTitle(), liveRows()]).toEqual(["Live sessions · Claude work", ["work-1"]]);
     });
 
+    test("the live rows keep moving while a switch to opencode loads", async () => {
+      present = ["claude", "claude-work", "opencode"];
+      tickFns.get(60_000)!();
+      await settle(() => viewButton("opencode") !== undefined);
+      const slow = deferred();
+      gate = (u) => (u.pathname === "/api/summary" ? slow.promise : undefined);
+      viewButton("opencode")!.click();
+      await pause();
+      serveLive(row("mine-3", "claude"));
+      await pollLive();
+      expect([liveTitle(), liveRows()]).toEqual(["Live sessions", ["mine-3"]]);
+      slow.resolve();
+      await settle(() => activeView() === "opencode");
+      expect([liveTitle(), liveRows()]).toEqual([undefined, []]);
+    });
+
+    test("after a switch that never loads, the drawn view's live rows keep moving", async () => {
+      serveLive(row("mine", "claude"), row("work-1", "claude-work"));
+      await pollLive();
+      // The minute refresh supersedes a slow switch and then fails, so nothing
+      // redraws the page: it still shows the personal view.
+      const slow = deferred();
+      let summaries = 0;
+      gate = (u) =>
+        u.pathname !== "/api/summary" ? undefined
+        : ++summaries === 1 ? slow.promise
+        : Promise.reject(new Error("down"));
+      viewButton("Claude work")!.click();
+      await pause();
+      tickFns.get(60_000)!();
+      await pause();
+      slow.resolve();
+      await pause();
+      expect(heading()).toBe("Usage limits");
+
+      serveLive(row("mine-2", "claude"), row("work-1", "claude-work"));
+      await pollLive();
+      expect([liveTitle(), liveRows()]).toEqual(["Live sessions", ["mine-2"]]);
+
+      gate = () => undefined;
+      tickFns.get(60_000)!();
+      await settle(() => heading() === "Usage limits · Claude work");
+      expect([liveTitle(), liveRows()]).toEqual(["Live sessions · Claude work", ["work-1"]]);
+    });
+
     test("a host with all three kinds of rows offers all three views", async () => {
       present = ["claude", "claude-work", "opencode"];
       tickFns.get(60_000)!();
