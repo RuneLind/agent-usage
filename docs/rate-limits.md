@@ -62,7 +62,8 @@ mid-window counter reset on the work account cannot be declared yet; its weekly
 spend keeps counting from the ordinary start until the next rollover.
 `/metrics` and the desktop widget report the personal subscription only.
 
-**A subscription younger than a week shows no rhythm.** The projection and the
+**A subscription shows no rhythm until a whole week before the window is
+measured**, so for up to its first two weeks. The projection and the
 quiet-hour shading learn from the four weeks before the window, and an unmeasured
 hour would read as "never works then": the whole week shaded, and no further
 spend projected. Both therefore wait until seven days before the window are

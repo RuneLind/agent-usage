@@ -18,19 +18,19 @@ comment at the site. See
 [The provider dimension](./architecture.md#the-provider-dimension) for the
 vocabulary, the session-route rule and the two Grafana rulings.
 
-**`?provider=` is now that switch, on eleven routes** — the ten marked with it
-in the table below plus `/api/delegation`. The vocabulary is closed
+**`?provider=` is now that switch**, on the routes marked with it in the table
+below plus `/api/delegation`. The vocabulary is closed
 (`src/providers.ts`): `claude` (the personal Claude subscription), `claude-work`
 (the [work one](./rate-limits.md#the-work-subscriptions-own-limits)) or
 `opencode`, and **anything else is a 400**,
 including a present-but-empty `provider=`. That refusal is not pedantry — a
-free-text provider bound into eleven predicates would answer "does this database
+free-text provider bound into their predicates would answer "does this database
 hold rows tagged X" for any X, on an unauthenticated endpoint.
 
-**Omitting it is `claude` on ten of the eleven**, which is what keeps every saved
+**Omitting it is `claude` on all but two of them**, which is what keeps every saved
 URL, Grafana panel and `curl` in this page answering exactly what it did before
-the switch existed. `/api/sessions` is the exception and it is a ruling: with no
-param it stays **provider-blind** (see the exceptions list below), because it is
+the switch existed. `/api/sessions` and the `/api/session-titles` that upgrades
+its rows are the exception and it is a ruling: with no param the list stays **provider-blind** (see the exceptions list below), because it is
 where every drill-down is reached from; the switch scopes it by asking
 explicitly.
 
@@ -42,8 +42,8 @@ opencode gauge there is — `opencodeBudget`, the monthly allowance card — rid
 the same payload unconditionally, and the client draws it or not (see
 [rate limits](./rate-limits.md#the-copilot-monthly-card)).
 `/api/live` is built from provider-blind registry reads, so the dashboard
-**suppresses the panel** under a non-Claude provider rather than showing Claude's
-sessions beside another corpus's numbers.
+**suppresses the panel** on every view but the personal one, rather than showing
+its sessions beside another corpus's numbers.
 
 Codex facts, including nullable `cost_usd` / `pricing_version`, live only in
 `codex_sessions` and `codex_turns`.

@@ -2124,10 +2124,10 @@ let overviewProvider: Provider = loadOverviewProvider();
  * whichever separator its URL needs.
  *
  * SPELLED AT EVERY CALL rather than folded into `getJSON`, and that is the whole
- * design of this switch: the endpoints it does NOT re-point — `/api/limits`,
- * `/api/limits/calibration`, the two gauge burn-up series — are Claude-only on
- * purpose, and a default that reached every request would have made those four
- * silent exceptions instead of visible ones.
+ * design of this switch. `/api/limits` and the two gauge burn-up series carry
+ * the QUOTA's subscription instead (`quotaProvider`), and
+ * `/api/limits/calibration` carries none; a default that reached every request
+ * would have made those four silent exceptions instead of visible ones.
  */
 function providerQuery(): string {
   return `provider=${overviewProvider}`;
@@ -4851,10 +4851,9 @@ async function setOverviewWindow(win: number | "weekly"): Promise<void> {
  * fails there is nothing held to draw, and `renderRoute`'s error box is the
  * honest answer.
  *
- * `limits` and `calHistory` are nulled with the rest even though they are
- * Claude-only and would come back identical: they are what the guard reads, they
- * are refetched by the same batch, and a list of exceptions here is a list to
- * get wrong later. The guard is a DISJUNCTION, so one null would arm it and the
+ * `calHistory` is nulled with the rest even though it is the personal account's
+ * and would come back identical: the guard reads it, the same batch refetches
+ * it, and a list of exceptions here is a list to get wrong later. The guard is a DISJUNCTION, so one null would arm it and the
  * other eleven are uniformity rather than eleven separate behaviours — which is
  * also why a mutation that spares exactly one of them cannot be told apart from
  * this by any test: it is the same guard, armed by a different field.
