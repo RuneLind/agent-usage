@@ -3639,6 +3639,18 @@ export class SqliteStore
          DROP INDEX IF EXISTS idx_messages_host_timestamp;`,
       );
       this.db.exec(CORPUS_INDEXES_SQL);
+      // Code from before this migration can still write to a migrated file (a
+      // job started before a deploy, a rollback), and its INSERT takes the
+      // column default. First-seen-wins would then keep that row in the Claude
+      // totals for good.
+      this.db.exec(
+        `CREATE TRIGGER IF NOT EXISTS messages_corpus_default AFTER INSERT ON messages
+         WHEN NEW.provider <> 'claude' AND NEW.corpus = 'claude'
+         BEGIN
+           UPDATE messages SET corpus = NEW.provider
+            WHERE message_id = NEW.message_id AND request_id = NEW.request_id;
+         END`,
+      );
       this.db.exec("COMMIT");
     } catch (e) {
       this.db.exec("ROLLBACK");

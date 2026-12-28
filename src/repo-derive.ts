@@ -26,7 +26,7 @@
 
 import { closeSync, openSync, readdirSync, readSync } from "node:fs";
 import { join } from "node:path";
-import { localRootDir, remoteRootDir, type SyncConfig } from "./config";
+import { remoteRootDir, rootsFromConfig, type SyncConfig } from "./config";
 import { readRemoteConfirmExports } from "./confirm-export";
 import { isApiRequestLine } from "./parse";
 import { normalizeProject } from "./project";
@@ -267,7 +267,7 @@ export function mergeRepoPaths(
 
 /**
  * `cfg` with `repoPaths` replaced by the configured map laid over the derived
- * one — this host's checkouts (`transcriptCwds` of the local tree) and the
+ * one — this host's checkouts (`transcriptCwds` of every local tree) and the
  * pairs of every confirm export pushed into a remote tree. Computed once per
  * process: a repo first seen after `serve` started is derived at its next
  * start. Null stays null (a configless run derives nothing).
@@ -277,7 +277,9 @@ export function withDerivedRepoPaths<T extends SyncConfig | null>(
   opts: { readOrigin?: OriginReader; cwds?: Iterable<string>; exported?: SlugPath[] } = {},
 ): T {
   if (!cfg) return cfg;
-  const local = localSlugPaths(opts.cwds ?? transcriptCwds(localRootDir(cfg)), opts.readOrigin);
+  const localRoots = rootsFromConfig(cfg).filter((r) => !r.remote);
+  const cwds = opts.cwds ?? localRoots.flatMap((r) => transcriptCwds(r.dir));
+  const local = localSlugPaths(cwds, opts.readOrigin);
   const exported =
     opts.exported ??
     readRemoteConfirmExports(cfg.remotes.map((r) => ({ host: r.host, dir: remoteRootDir(r) }))).paths ??

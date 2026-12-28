@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { loadConfig, parseConfig, rootsFromConfig } from "../src/config";
 import type { UsageRow } from "../src/parse";
 import { corpusOf, type ClaudeAccount } from "../src/providers";
+import { withDerivedRepoPaths } from "../src/repo-derive";
 import { UsageScanner } from "../src/scan";
 import { startServer } from "../src/server";
 import { SqliteStore } from "../src/store";
@@ -259,4 +260,75 @@ test("a work snapshot, however full, never reaches the personal limit cards", as
   } finally {
     srv.stop();
   }
+});
+
+test("an opencode row from a writer that predates `corpus` is not filed as Claude", () => {
+  const s = newStore();
+  s.db.exec(`INSERT INTO messages
+      (message_id, request_id, timestamp, local_date, model, provider, host, project, session_id,
+       source_file, input, output, cache_read, cache_write_5m, cache_write_1h, agent_id)
+    VALUES ('old', '', '2026-12-28T10:00:00.000Z', '2026-12-28', 'gpt-5-codex', 'opencode', 'mini',
+            '/p', 'oc', '/oc.db', 300, 0, 0, 0, 0, NULL)`);
+  expect(s.grandTotals().totalTokens).toBe(0);
+  expect(s.grandTotals("opencode").totalTokens).toBe(300);
+});
+
+/** One transcript whose session starts in `cwds[0]` and then moves through the rest. */
+function transcript(root: string, id: string, cwds: string[]): void {
+  mkdirSync(join(root, "p"), { recursive: true });
+  const lines = cwds.map((cwd, i) =>
+    JSON.stringify({
+      type: "assistant",
+      sessionId: id,
+      timestamp: `2026-12-28T10:0${i}:00.000Z`,
+      cwd,
+      requestId: `r-${id}-${i}`,
+      message: { id: `${id}-${i}`, model: "claude-opus-4-8", usage: { input_tokens: 5, output_tokens: 1 } },
+    }),
+  );
+  writeFileSync(join(root, "p", `${id}.jsonl`), lines.join("\n") + "\n");
+}
+
+test("two trees from one machine give the same directory one project name", () => {
+  const [a, b] = [join(dir, "a"), join(dir, "b")];
+  transcript(a, "own", ["/x/repo", "/x/repo/sub"]);
+  transcript(b, "work", ["/x/home", "/x/repo/sub"]);
+  const s = newStore();
+  new UsageScanner({ rows: s }).scan([
+    { dir: a, host: "macpro", remote: true },
+    { dir: b, host: "macpro", remote: true, account: "work" },
+  ]);
+  const project = (id: string) =>
+    (s.db.query("SELECT project AS p FROM messages WHERE message_id = ?").get(id) as { p: string }).p;
+  expect(project("own-1")).toBe("/x/repo");
+  expect(project("work-1")).toBe("/x/repo");
+});
+
+test("a repo used only from a local work tree still gets its repoPaths entry", () => {
+  const work = join(dir, "work");
+  const [mine, laptops] = [join(dir, "wrepo"), join(dir, "laptop-repo")];
+  for (const r of [mine, laptops]) mkdirSync(join(r, ".git"), { recursive: true });
+  transcript(work, "w", [mine]);
+  transcript(join(dir, "laptop"), "l", [laptops]);
+  mkdirSync(join(dir, "projects"));
+  const cfg = parseConfig(
+    JSON.stringify({
+      localHost: "mini",
+      localRoot: join(dir, "projects"),
+      remotes: [{ host: "macpro", sshTarget: "x:", root: join(dir, "none") }],
+      accountRoots: [
+        { account: "work", host: "mini", root: work },
+        { account: "work", host: "macpro", root: join(dir, "laptop") },
+      ],
+    }),
+  );
+  const asked: string[] = [];
+  withDerivedRepoPaths(cfg, {
+    readOrigin: (d) => {
+      asked.push(d);
+      return null;
+    },
+    exported: [],
+  });
+  expect(asked).toEqual([mine]);
 });
