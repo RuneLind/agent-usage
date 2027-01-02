@@ -24,6 +24,7 @@
 // string function. It is imported rather than respelled because a repo key and a
 // project key must fold worktree copies onto their checkout the SAME way, and
 // two regexes agreeing is a coincidence rather than a contract.
+import { formerRepoKeyer, type FormerRepos } from "./former-repos";
 import { stripWorktree } from "./project";
 
 /**
@@ -607,6 +608,8 @@ export function markersVersionCaveat(v: MarkersVersionSpread | null): string | n
 
 /** Everything the ledger is built from. Rows in, ledger out; no I/O. */
 export interface LedgerInput {
+  /** `cfg.formerRepos`, for a launch's bare repo name; the rows here are split already. */
+  formerRepos?: FormerRepos;
   merges: LedgerEvent[];
   gates: LedgerEvent[];
   /**
@@ -5957,7 +5960,7 @@ function associateReviews(
   reviews: LedgerReview[],
   rowsBySession: Map<string, MergeRow[]>,
   reachRows: Map<string, MergeRow[]>,
-  resolveRepo: (token: string) => string | undefined,
+  resolveRepo: (token: string, at?: number) => string | undefined,
   canon: (repo: string) => string,
   landed: (row: MergeRow) => boolean,
   inherited: Map<string, InheritedPlacement> = new Map(),
@@ -6141,7 +6144,7 @@ function associateReviews(
           if (hit) placeOrMiss({ ...t.r, prNumber: hit.prNumber }, hit.repo, at, group, "head");
           continue;
         }
-        let named = t.word === null ? undefined : resolveRepo(t.word);
+        let named = t.word === null ? undefined : resolveRepo(t.word, at);
         // A declared repo the corpus does not know reaches nothing; a HINT
         // word that resolves to none is no repo at all (`the diff for #632`).
         // ...but a declared slug no row names may still be a landed-unledgered
@@ -6184,7 +6187,7 @@ function associateReviews(
     const target = strong ?? lists.find(([h]) => !isSlug(h!))?.slice(0, 1);
     if (!target) continue;
     const refs = target
-      .map((x) => ({ r: x.r, word: x.word, named: x.word === null ? undefined : resolveRepo(x.word), slug: isSlug(x) }))
+      .map((x) => ({ r: x.r, word: x.word, named: x.word === null ? undefined : resolveRepo(x.word, at), slug: isSlug(x) }))
       // A slug that names no known repo reaches nothing; a bare word that
       // resolves to none means no repo.
       .filter((x) => !x.slug || x.named !== undefined);
@@ -6438,16 +6441,24 @@ export function ledgerRepoCanon(
  * known repo — a SLUG by last segment only onto a repo that has no configured
  * slug, so `anthropics/muninn` is not RuneLind's. An ambiguous name resolves
  * to nothing. Shared with the store's rename walk (fix round 2 batch 2 F3).
+ *
+ * In a checkout that moved (`formerRepos`), a bare name is the repo it was at
+ * `at`, the launch's time. A former slug gives its own last segment only where
+ * nothing else has it, so the checkout's name never turns ambiguous by the move.
  */
 export function launchRepoResolver(
   knownRepos: ReadonlySet<string>,
   canon: (repo: string) => string,
   repoAliases: Map<string, string> | undefined,
   repoUrls: Record<string, string> | undefined,
-): (token: string) => string | undefined {
+  formerRepos?: FormerRepos,
+): (token: string, at?: number) => string | undefined {
+  const formerKey = formerRepos ? formerRepoKeyer(formerRepos, canon) : undefined;
+  const formerSlugs = new Set(Object.values(formerRepos ?? {}).map((f) => f.slug));
   const byLeaf = new Map<string, string | null>();
   const bySlug = new Map<string, string | null>();
   const slugged = new Set<string>();
+  const leafOf = (repo: string) => repo.slice(repo.lastIndexOf("/") + 1).toLowerCase();
   const learn = (m: Map<string, string | null>, name: string, repo: string) => {
     const k = name.toLowerCase();
     if (!k) return;
@@ -6456,7 +6467,7 @@ export function launchRepoResolver(
   };
   for (const repo of knownRepos) {
     learn(bySlug, repo, repo);
-    learn(byLeaf, repo.slice(repo.lastIndexOf("/") + 1), repo);
+    if (!formerSlugs.has(repo)) learn(byLeaf, leafOf(repo), repo);
   }
   const learnSlug = (spelling: string, canonical: string) => {
     if (!knownRepos.has(canonical) || spelling.startsWith("/")) return;
@@ -6471,15 +6482,16 @@ export function launchRepoResolver(
     );
   }
   for (const [key, slug] of Object.entries(repoUrls ?? {})) learnSlug(slug, canon(key));
-  return (token: string): string | undefined => {
+  for (const slug of formerSlugs) if (!byLeaf.has(leafOf(slug))) learn(byLeaf, leafOf(slug), slug);
+  return (token: string, at?: number): string | undefined => {
     const direct = canon(token);
     if (knownRepos.has(direct)) return direct;
     const exact = bySlug.get(token.toLowerCase());
     if (exact !== undefined) return exact ?? undefined;
-    const leaf = byLeaf.get(token.slice(token.lastIndexOf("/") + 1).toLowerCase());
+    const leaf = byLeaf.get(leafOf(token));
     if (!leaf) return undefined;
-    if (token.includes("/") && slugged.has(leaf)) return undefined;
-    return leaf;
+    if (token.includes("/")) return slugged.has(leaf) ? undefined : leaf;
+    return formerKey?.(leaf, at) ?? leaf;
   };
 }
 
@@ -6900,7 +6912,7 @@ export function buildPipelineLedger(input: LedgerInput): PipelineLedger {
   for (const rows of [...rowsBySession.values(), ...reachRows.values()]) {
     for (const r of rows) knownRepos.add(r.repo);
   }
-  const resolveLaunchRepo = launchRepoResolver(knownRepos, canon, repoAliases, repoUrls);
+  const resolveLaunchRepo = launchRepoResolver(knownRepos, canon, repoAliases, repoUrls, input.formerRepos);
   const landed = (row: MergeRow) => row.mergeOk || confirmOf(row) !== null;
 
   // THE CLOCK POOLS' picks, per session, computed BEFORE the review join so a

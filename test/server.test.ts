@@ -869,6 +869,7 @@ describe("static assets", () => {
         "concurrency",
         "events",
         "format",
+        "former-repos",
         "group",
         "hbshared",
         "limitspanel",

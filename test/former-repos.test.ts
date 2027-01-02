@@ -12,6 +12,7 @@ import { parseConfig } from "../src/config";
 import { formerRepoKeyer, type FormerRepos } from "../src/former-repos";
 import { buildPipelineLedger, repoAliasMap } from "../src/pipeline-ledger";
 import { PIPELINE_MARKERS_VERSION } from "../src/pipeline-markers";
+import { openStore } from "../src/main";
 import { withDerivedRepoPaths } from "../src/repo-derive";
 import { SqliteStore } from "../src/store";
 
@@ -214,6 +215,107 @@ describe("which keys are the moved checkout's", () => {
   });
 });
 
+describe("what a brief or a gate names is the repo of its time", () => {
+  const WIKI = { project: "/w/wiki", repo: "/w/wiki" };
+  const launch = (sessionId: string, at: string, repo: string | null, over: Record<string, unknown> = {}) => {
+    put("review-launch", sessionId, at, { ...WIKI, prNumber: 13, repo, quote: "Review PR #13", ...over });
+    s.upsertLink({ toolUseId: `t${n}`, agentId: `a${n}` });
+    s.upsertReviewRun({
+      agentId: `a${n}`, sessionId, timestamp: at, findingsCount: 1, empirical: true, verdictQuote: "Verdict: 1 finding",
+      source: "handback", markersVersion: PIPELINE_MARKERS_VERSION,
+    });
+  };
+  const ledger = (store = s) => buildPipelineLedger({
+    ...store.pipelineLedgerInput("2026-07-01T00:00:00.000Z", { repoPaths, repoUrls }), sinceIso: "2026-07-01T00:00:00.000Z",
+  }).merges.map((m) => [m.repo, m.sessionId, m.reviewed]);
+  const JUL_LAUNCH = "2026-07-17T09:00:00.000Z";
+  const DEC_LAUNCH = "2026-12-23T20:00:00.000Z";
+
+  test.each([["the old repo's name differs", OLD], ["the old repo has the checkout's name", "acme-old/meter"]])(
+    "a launch that names the checkout by its bare name, from another folder: %s", (_, slug) => {
+      s.close();
+      s = new SqliteStore(join(dir, "u.db"), { formerRepos: { [DIR]: { slug, until: UNTIL } } });
+      merge("july", JUL, 13);
+      merge("dec", DEC, 13);
+      launch("wiki-july", JUL_LAUNCH, "meter PR");
+      expect(ledger()).toEqual([[DIR, "dec", false], [slug, "july", true]]);
+      launch("wiki-dec", DEC_LAUNCH, "meter PR");
+      expect(ledger()).toEqual([[DIR, "dec", true], [slug, "july", true]]);
+    },
+  );
+
+  test("a `/code-review` argument's repo word", () => {
+    merge("july", JUL, 13);
+    launch("wiki-july", JUL_LAUNCH, "=~meter");
+    expect(ledger()).toEqual([[OLD, "july", true]]);
+  });
+
+  test("a launch that names the old repo by its own bare name", () => {
+    merge("july", JUL, 13);
+    launch("wiki-july", JUL_LAUNCH, "old-meter PR");
+    expect(ledger()).toEqual([[OLD, "july", true]]);
+  });
+
+  test("a launch with no repo word, from another session in the checkout", () => {
+    merge("july", JUL, 13);
+    launch("other", JUL_LAUNCH, "PR", { project: DIR });
+    expect(ledger()).toEqual([[OLD, "july", true]]);
+  });
+
+  test("a merge loaded only because a launch names its number is split too", () => {
+    merge("july", JUL, 13);
+    merge("other", "2026-07-20T10:00:00.000Z", 40);
+    launch("other", JUL_LAUNCH, "PR", { project: DIR });
+    const input = s.pipelineLedgerInput("2026-07-19T00:00:00.000Z", { repoPaths, repoUrls });
+    expect([...new Set(input.reachMerges!.map((e) => `${e.repo}#${e.prNumber} ${e.sessionId}`))]).toEqual([`${OLD}#13 july`]);
+  });
+});
+
+describe("the refresher's lists", () => {
+  const SINCE = "2026-01-01T00:00:00.000Z";
+  test("a confirmation with no merge time is filed by when it was confirmed", () => {
+    merge("july", JUL, 13);
+    s.upsertMergeConfirm({ project: DIR, prNumber: 13, sha: "o13", subject: "Window (#13)", confirmedAt: JUL_MERGED });
+    expect(s.mergesForSessions(["july"], aliases).map((r) => r.subject)).toEqual(["Window (#13)"]);
+    put("squash-composed", "aug", "2026-08-01T00:00:00.000Z", { prNumber: 31, quote: "Hosts (#31)" });
+    s.upsertMergeConfirm({ project: DIR, prNumber: 31, sha: "o31", subject: "Hosts (#31)", confirmedAt: "2026-08-01T00:01:00.000Z" });
+    expect(s.pipelineUnconfirmedPrs(SINCE, aliases)).toEqual([]);
+  });
+
+  test("come newest first, a repo by its newest work", () => {
+    merge("dec", DEC, 2);
+    merge("july", JUL, 300);
+    merge("jan", "2027-01-01T10:00:00.000Z", 3);
+    merge("aug", "2026-08-01T00:00:00.000Z", 299);
+    expect(s.pipelineMergedPrs(SINCE, aliases)).toEqual([
+      { repo: DIR, prNumber: 3 }, { repo: DIR, prNumber: 2 }, { repo: OLD, prNumber: 299 }, { repo: OLD, prNumber: 300 },
+    ]);
+  });
+
+  test("name the old repo only while the window holds work from before the move", () => {
+    merge("july", JUL, 300);
+    merge("dec", DEC, 2);
+    expect(s.pipelineRepoKeys("2026-12-20T00:00:00.000Z", aliases)).toEqual([DIR]);
+    s.close();
+    rmSync(join(dir, "u.db"));
+    s = new SqliteStore(join(dir, "u.db"), { formerRepos: former });
+    merge("july", JUL, 300);
+    expect(s.pipelineRepoKeys(SINCE, aliases)).toEqual([OLD]);
+  });
+});
+
+test("every command's store splits by the config", () => {
+  const db = join(dir, "u.db");
+  merge("july", JUL, 13);
+  const cfg = parseConfig(JSON.stringify({ remotes: [], formerRepos: former }));
+  const opened = openStore(db, cfg, null, () => {});
+  try {
+    expect(opened.mergesForSessions(["july"], aliases).map((r) => r.repo)).toEqual([OLD]);
+  } finally {
+    opened.close();
+  }
+});
+
 test("an old PR does not stand in for the new repo's exported merge of the same number", () => {
   merge("july", JUL, 38);
   const ledgered = () =>
@@ -238,11 +340,21 @@ describe("the config", () => {
     ["a time with no offset", { [DIR]: { slug: OLD, until: "2026-12-18T17:20:04" } }, /with an offset/],
     ["no time", { [DIR]: { slug: OLD } }, /with an offset/],
     ["null", { [DIR]: null }, /owner\/repo/],
+    ["a list", [{ slug: OLD, until: UNTIL }], /must be an object/],
   ])("refuses %s", (_, formerRepos, message) => {
     expect(() => cfg({ formerRepos })).toThrow(message);
   });
   test("refuses a slug repoPaths folds back onto the checkout, in any casing", () => {
     expect(() => cfg({ repoPaths: { "Acme/Old-Meter": DIR }, formerRepos: former })).toThrow(/also a config\.repoPaths key/);
+  });
+  test.each([["by its path", DIR], ["by the new slug", NEW]])("refuses a repoUrls entry that still links the checkout, %s, to the former repo", (_, k) => {
+    const over = { repoPaths, formerRepos: former };
+    expect(() => cfg({ ...over, repoUrls: { [k]: "Acme/Old-Meter" } })).toThrow(/still names the former repo/);
+    expect(() => cfg({ ...over, repoUrls: { [k]: NEW } })).not.toThrow();
+  });
+  test("links the old repo's PRs with no repoUrls entry of its own", () => {
+    expect({ ...cfg({ formerRepos: former }).repoUrls }).toEqual({ [OLD]: OLD });
+    expect({ ...cfg({ repoUrls: { [DIR]: NEW, [OLD]: "acme/archive" }, formerRepos: former }).repoUrls }).toEqual({ [DIR]: NEW, [OLD]: "acme/archive" });
   });
   test("drops a derived alias for the former slug", () => {
     const base = { ...cfg({ formerRepos: former }), localRoot: dir };

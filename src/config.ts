@@ -401,7 +401,8 @@ export interface SyncConfig {
    * The ledger files the checkout's merges before `until` under `slug`, and the
    * rest under the checkout, whose `repoUrls`/`repoPaths` entries name the new
    * repo. Needed because the new repo numbers its PRs from 1 again. `slug` must
-   * not be a `repoPaths` key: that would fold it back onto the checkout.
+   * not be a `repoPaths` key: that would fold it back onto the checkout. Its own
+   * `repoUrls` entry is filled in when absent.
    */
   formerRepos?: Record<string, FormerRepo>;
   /**
@@ -878,7 +879,15 @@ export function parseConfig(text: string): SyncConfig {
       if (Object.keys(repoPaths ?? {}).some((p) => p.toLowerCase() === slug.toLowerCase())) {
         throw new Error(`config.formerRepos["${k}"].slug "${slug}" is also a config.repoPaths key: remove it there`);
       }
-      formerRepos[k.replace(/\/+$/, "")] = { slug, until };
+      const path = k.replace(/\/+$/, "");
+      const stale = Object.entries(repoUrls ?? {}).find(
+        ([key, url]) => (key === path || repoPaths?.[key] === path) && url.toLowerCase() === slug.toLowerCase(),
+      );
+      if (stale) throw new Error(`config.repoUrls["${stale[0]}"] still names the former repo "${slug}": name the new one`);
+      formerRepos[path] = { slug, until };
+      // The old repo's rows are keyed by its slug, and link by it too.
+      repoUrls ??= Object.create(null) as Record<string, string>;
+      repoUrls[slug] ??= slug;
     }
   }
 

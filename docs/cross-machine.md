@@ -271,10 +271,9 @@ cp claude-usage.example.json claude-usage.json
   the old one linked to the new PR. Everything the ledger holds for the checkout
   (its worktrees included) before `until` is filed under `slug`, the rest under
   the checkout. `until` is when the new repo was created, with an offset. Point
-  the checkout's `repoUrls` and `repoPaths` entries at the new repo, give the
-  old one a `repoUrls` identity (`"RuneLind/old-muninn": "RuneLind/old-muninn"`)
-  so its PRs still link, and remove its `repoPaths` key: one left there is
-  refused at load, because it would fold the slug back onto the checkout. The
+  the checkout's `repoUrls` and `repoPaths` entries at the new repo: an entry
+  that still gives the old slug is refused at load. The old repo's own
+  `repoUrls` entry, which links its PRs, is filled in when absent. The
   split is made when rows are read (`src/former-repos.ts`). Only confirmations
   are also stored by it: a `merge_confirm` row from before `until` moves to
   `slug` at the next refresh that reads its commit.

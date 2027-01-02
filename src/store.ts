@@ -7360,6 +7360,7 @@ export class SqliteStore
       // Read in REVERSE by the enumeration's name index — see
       // `LedgerInput.repoUrls`.
       repoUrls: opts.repoUrls,
+      ...(this.formerRepos ? { formerRepos: this.formerRepos } : {}),
       sessionTitles,
       ...(opts.prNodeIds?.length ? { prNodeIds: opts.prNodeIds } : {}),
     };

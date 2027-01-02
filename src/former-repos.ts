@@ -16,21 +16,21 @@ export type FormerRepos = Readonly<Record<string, FormerRepo>>;
  * one ledger key. `canon` is the ledger's own canonicalization, which decides what
  * is in the checkout: its worktrees and aliases are, a sibling repo `<checkout>-x`
  * is not. A slug key already names its repo and is never re-read, nor is a key
- * with no time.
+ * with no time. `at` is an ISO time or epoch ms.
  */
 export function formerRepoKeyer(
   former: FormerRepos,
   canon: (repo: string) => string,
-): (repo: string, iso: string | null | undefined) => string {
+): (repo: string, at: string | number | null | undefined) => string {
   const moved = new Map(
     Object.entries(former).map(([path, f]) => [canon(path), { slug: f.slug, untilMs: Date.parse(f.until) }]),
   );
   const memo = new Map<string, { slug: string; untilMs: number } | null>();
-  return (repo, iso) => {
-    if (!iso || !repo.startsWith("/")) return repo;
+  return (repo, at) => {
+    if (!at || !repo.startsWith("/")) return repo;
     let hit = memo.get(repo);
     if (hit === undefined) memo.set(repo, (hit = moved.get(canon(repo)) ?? null));
-    return hit && Date.parse(iso) < hit.untilMs ? hit.slug : repo;
+    return hit && (typeof at === "number" ? at : Date.parse(at)) < hit.untilMs ? hit.slug : repo;
   };
 }
 
