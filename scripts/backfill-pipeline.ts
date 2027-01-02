@@ -123,6 +123,7 @@ import {
   type PendingFile,
 } from "./backfill-search";
 import { humanBytes } from "./backup-db";
+import { rekeyAll } from "./rekey-former-repos";
 
 /**
  * THE PARITY MEASUREMENT, taken 2026-08-07 over the FULL corpus — both config
@@ -921,6 +922,8 @@ async function run(): Promise<void> {
     if (drift) {
       for (const line of repoKeyDriftLines(drift.before, snapshotRepoKeys(store, drift.hosts))) console.log(line);
     }
+    // The walk stores a moved checkout's old rows under its path again.
+    if (cfg?.formerRepos && (await rekeyAll(dbPath, cfg, true, console.log))) process.exitCode = 1;
     if (result.filesUnreadable) {
       const share = result.filesUnreadable / (result.files || 1);
       const line =

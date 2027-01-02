@@ -281,9 +281,10 @@ cp claude-usage.example.json claude-usage.json
   3. `make rekey-former-repos` prints the plan, and `ARGS=--write` applies it.
      The stored rows from before `until` get the old slug as their key. A new PR
      that took an old PR's date gets its commit's date instead, until the
-     refresh has asked GitHub for the exact one. `make rebuild-pipeline` runs
-     this step itself, because a rebuild extracts the rows anew under the
-     checkout path.
+     refresh has asked GitHub for the exact one. `make backfill-pipeline` and
+     `make rebuild-pipeline` run this step themselves, because they store the
+     old rows they add under the checkout path. An old transcript that arrives
+     late is stored that way too: run the step again after one.
 
   The old rows read `repoKeyUnresolved`, as every slug with no checkout does.
 - `repoUrls` (optional) — repo key → the GitHub **`owner/repo`** its PRs live

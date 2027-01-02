@@ -98,7 +98,7 @@ describe("the rekey", () => {
     // Before: the December confirmation dates the July merge too.
     expect(ledger("2026-07-01T00:00:00.000Z", "2026-08-01T00:00:00.000Z").map((r) => r[1])).toEqual([14]);
 
-    expect(rekey()).toEqual({ eventRepo: 5, eventProject: 5, confirmations: 1 });
+    expect(rekey()).toEqual({ eventRepo: 5, eventProject: 5, confirmations: 1, dropped: 0 });
     expect(ledger("2026-07-01T00:00:00.000Z", "2026-08-01T00:00:00.000Z")).toEqual([
       [OLD, 14, "july", "2026-07-17T10:00:05.000Z", "closing-enumerated"],
       [OLD, 13, "july", JUL, "closing-enumerated"],
@@ -113,9 +113,9 @@ describe("the rekey", () => {
     put("merge-cmd", "b", "2026-12-18T17:20:04.000Z", { prNumber: 2 });
     confirm(1, "c1", "2026-12-18T17:20:03.999Z");
     confirm(2, "c2", "2026-12-18T17:20:04.000Z");
-    expect(rekey()).toEqual({ eventRepo: 1, eventProject: 1, confirmations: 1 });
+    expect(rekey()).toEqual({ eventRepo: 1, eventProject: 1, confirmations: 1, dropped: 0 });
     expect(confirms()).toEqual([[OLD, 1, "c1"], [DIR, 2, "c2"]]);
-    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 0, confirmations: 0 });
+    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 0, confirmations: 0, dropped: 0 });
   });
 
   test("reads an offset in `until`", () => {
@@ -139,15 +139,26 @@ describe("the rekey", () => {
     merge("july", JUL, 2, { repo: "/w/notes" });
     merge("bench", JUL, 5, { project: "/w/meter-bench", repo: "/w/meter-bench" });
     confirm(7, "undated", undefined);
-    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 2, confirmations: 0 });
+    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 2, confirmations: 0, dropped: 0 });
     expect(confirms()).toEqual([[DIR, 7, "undated"]]);
   });
 
-  test("keeps the confirmation the old repo's key already has", () => {
-    confirm(14, "from-git", JUL_MERGED);
-    confirm(14, "from-github", JUL_MERGED, { project: OLD });
-    expect(rekey().confirmations).toBe(0);
-    expect(confirms()).toEqual([[OLD, 14, "from-github"]]);
+  test("keeps the better dated of two confirmations, the old repo's on a tie, and counts the one it drops", () => {
+    const approx = { mergedAtApprox: true };
+    const at = (pr: number, git: Record<string, unknown>, old: Record<string, unknown>) => {
+      confirm(pr, `git${pr}`, JUL_MERGED, git);
+      confirm(pr, `old${pr}`, JUL_MERGED, { project: OLD, ...old });
+    };
+    at(1, {}, {});
+    at(2, approx, {});
+    at(3, {}, approx);
+    at(4, approx, { mergedAt: undefined });
+    // The old repo's own rows with no rival stay: no other row for the PR, or the new repo's.
+    confirm(5, "old5", undefined, { project: OLD });
+    confirm(6, "old6", undefined, { project: OLD });
+    confirm(6, "new6", DEC_MERGED);
+    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 0, confirmations: 2, dropped: 4 });
+    expect(confirms()).toEqual([[OLD, 1, "old1"], [OLD, 2, "old2"], [OLD, 3, "git3"], [OLD, 4, "git4"], [OLD, 5, "old5"], [DIR, 6, "new6"], [OLD, 6, "old6"]]);
   });
 });
 
@@ -184,6 +195,25 @@ describe("the script", () => {
     // ...and a date GitHub gave it is left alone.
     withDb((db) => db.exec("UPDATE merge_confirm SET merged_at = '2026-12-23T20:55:55.000Z', merged_at_approx = 0 WHERE pr_number = 13"));
     expect((await run(cfg, "--write")).out[0]).toContain("; 0 redated");
+  });
+  test("says in the plan how many confirmations it will drop", async () => {
+    const repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
+    confirm(14, "old14", JUL_MERGED, { project: repo });
+    confirm(14, "from-github", JUL_MERGED, { project: OLD });
+    expect((await run({ db: path, formerRepos: { [repo]: FORMER } })).out[0]).toContain(" 0 confirmations (1 dropped: both keys had one); ");
+  });
+  test("runs at the end of a pipeline backfill, which stores old rows under the checkout", async () => {
+    const repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
+    merge("july", JUL, 14, { project: repo, repo });
+    writeFileSync(join(dir, "c.json"), JSON.stringify({ remotes: [], db: path, localRoot: join(dir, "none"), formerRepos: { [repo]: FORMER } }));
+    mkdirSync(join(dir, "none"));
+    const backfill = () => Bun.spawnSync(["bun", "run", join(import.meta.dir, "../scripts/backfill-pipeline.ts"), "--config", join(dir, "c.json"), "--force"], {
+      env: { ...process.env, HOME: dir, XDG_STATE_HOME: dir },
+    });
+    expect(backfill().exitCode).toBe(0);
+    expect(withDb((db) => db.query("SELECT DISTINCT repo FROM pipeline_event").values())).toEqual([[OLD]]);
+    rmSync(repo, { recursive: true });
+    expect(backfill().exitCode).toBe(1);
   });
   test("refuses when the checkout's git log cannot be read", async () => {
     confirm(14, "old14", JUL_MERGED);

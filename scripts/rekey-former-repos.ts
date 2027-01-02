@@ -5,16 +5,52 @@
 //   make rekey-former-repos ARGS=--write                # applies it
 //
 // Restart serve on the new entry first: a serve without it would confirm the old
-// commits under the checkout again. `make rebuild-pipeline` runs this itself,
-// because a rebuild extracts the rows anew under the checkout path.
+// commits under the checkout again. A pipeline backfill runs this itself, because
+// it stores the old rows it adds under the checkout path.
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { loadConfig } from "../src/config";
+import { loadConfig, type SyncConfig } from "../src/config";
 import { redateNewConfirmations, rekeyFormerRepo } from "../src/former-repos";
-import { parseGitLog, spawnGitLog } from "../src/merge-confirm";
+import { type GitCommit, parseGitLog, spawnGitLog } from "../src/merge-confirm";
 import { repoAliasMap } from "../src/pipeline-ledger";
 
 const USAGE = "usage: rekey-former-repos.ts --config <file> [--db <file>] [--write]";
+
+/** Rekey every `formerRepos` checkout in the database at `path`: 0 when done, 1 when a git log could not be read. */
+export async function rekeyAll(
+  path: string,
+  cfg: Pick<SyncConfig, "formerRepos" | "repoPaths">,
+  write: boolean,
+  log: (line: string) => void,
+): Promise<number> {
+  const former = Object.entries(cfg.formerRepos ?? {});
+  // Read before the transaction, which a serve tick would wait for.
+  const logs = new Map<string, GitCommit[]>();
+  for (const [checkout, f] of former) {
+    const res = await spawnGitLog(checkout, f.until);
+    if (!res.ok) return log(`${checkout}: git log failed, nothing changed: ${res.error}`), 1;
+    logs.set(checkout, parseGitLog(res.out));
+  }
+  const handle = new Database(path);
+  try {
+    handle.exec("PRAGMA busy_timeout = 30000; BEGIN IMMEDIATE");
+    for (const [checkout, f] of former) {
+      const redated = redateNewConfirmations(handle, checkout, f, logs.get(checkout)!);
+      const n = rekeyFormerRepo(handle, checkout, f, repoAliasMap(cfg.repoPaths));
+      log(
+        `${checkout} → ${f.slug}, before ${f.until}: ${n.eventRepo} event repos, ${n.eventProject} event projects, ` +
+          `${n.confirmations} confirmations` +
+          (n.dropped ? ` (${n.dropped} dropped: both keys had one)` : "") +
+          `; ${redated.length} redated from its commit` +
+          (redated.length ? ` (${redated.map((p) => `#${p}`).join(", ")})` : ""),
+      );
+    }
+    handle.exec(write ? "COMMIT" : "ROLLBACK");
+  } finally {
+    handle.close();
+  }
+  return 0;
+}
 
 export async function main(argv: string[], log: (line: string) => void = console.log): Promise<number> {
   let config: string | undefined;
@@ -28,35 +64,12 @@ export async function main(argv: string[], log: (line: string) => void = console
   }
   if (!config) return log(USAGE), 2;
   const cfg = loadConfig(config);
-  const former = Object.entries(cfg?.formerRepos ?? {});
-  if (!former.length) return log("no formerRepos in the config: nothing to rekey"), 0;
-  const path = db ?? cfg?.db;
+  if (!cfg?.formerRepos) return log("no formerRepos in the config: nothing to rekey"), 0;
+  const path = db ?? cfg.db;
   if (!path || !existsSync(path)) return log(`no database at ${path}`), 2;
-  // Read before the transaction, which a serve tick would wait for.
-  const logs = new Map<string, ReturnType<typeof parseGitLog>>();
-  for (const [checkout, f] of former) {
-    const res = await spawnGitLog(checkout, f.until);
-    if (!res.ok) return log(`${checkout}: git log failed, nothing changed: ${res.error}`), 1;
-    logs.set(checkout, parseGitLog(res.out));
-  }
-  const handle = new Database(path);
-  try {
-    handle.exec("PRAGMA busy_timeout = 30000; BEGIN IMMEDIATE");
-    for (const [checkout, f] of former) {
-      const redated = redateNewConfirmations(handle, checkout, f, logs.get(checkout)!);
-      const n = rekeyFormerRepo(handle, checkout, f, repoAliasMap(cfg?.repoPaths));
-      log(
-        `${checkout} → ${f.slug}, before ${f.until}: ${n.eventRepo} event repos, ${n.eventProject} event projects, ` +
-          `${n.confirmations} confirmations; ${redated.length} redated from its commit` +
-          (redated.length ? ` (${redated.map((p) => `#${p}`).join(", ")})` : ""),
-      );
-    }
-    handle.exec(write ? "COMMIT" : "ROLLBACK");
-    log(write ? "written" : "plan only: pass --write to apply");
-  } finally {
-    handle.close();
-  }
-  return 0;
+  const code = await rekeyAll(path, cfg, write, log);
+  if (code === 0) log(write ? "written" : "plan only: pass --write to apply");
+  return code;
 }
 
 if (import.meta.main) process.exit(await main(process.argv.slice(2)));

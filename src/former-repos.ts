@@ -30,6 +30,8 @@ export interface RekeyCounts {
   eventRepo: number;
   eventProject: number;
   confirmations: number;
+  /** Confirmations deleted, because both keys had one for the PR. */
+  dropped: number;
 }
 
 /**
@@ -47,10 +49,15 @@ function checkoutKeys(db: Database, path: string, aliases: Map<string, string>):
                SELECT project FROM merge_confirm WHERE project LIKE '/%'`).filter((k) => canon(k) === canon(path));
 }
 
+/** GitHub's merge time over a commit's date over none, as the store's upsert ranks them. */
+const dateRank = (row: string) =>
+  `(CASE WHEN ${row}.merged_at IS NULL THEN 0 WHEN ${row}.merged_at_approx = 1 THEN 1 ELSE 2 END)`;
+
 /**
  * Give a moved checkout's stored ledger rows from before the move the old repo's
  * key. They were stored under the checkout path, which now means the new repo. A
- * confirmation goes by its merge time; one with none is left. A second run changes
+ * confirmation goes by its merge time; one with none is left. Where the old key has
+ * one for the PR too, the better dated of the two stays. A second run changes
  * nothing. The caller owns the transaction.
  */
 export function rekeyFormerRepo(
@@ -59,7 +66,7 @@ export function rekeyFormerRepo(
   { slug, until }: FormerRepo,
   aliases: Map<string, string> = new Map(),
 ): RekeyCounts {
-  const counts: RekeyCounts = { eventRepo: 0, eventProject: 0, confirmations: 0 };
+  const counts: RekeyCounts = { eventRepo: 0, eventProject: 0, confirmations: 0, dropped: 0 };
   for (const key of checkoutKeys(db, path, aliases)) {
     const move = (table: string, column: string, time: string, or = "") =>
       db
@@ -67,9 +74,17 @@ export function rekeyFormerRepo(
         .run(slug, key, until).changes;
     counts.eventRepo += move("pipeline_event", "repo", "timestamp");
     counts.eventProject += move("pipeline_event", "project", "timestamp");
+    counts.dropped += db
+      .query(
+        `DELETE FROM merge_confirm AS o WHERE project = ?1 AND EXISTS (
+           SELECT 1 FROM merge_confirm c WHERE c.project = ?2 AND c.pr_number = o.pr_number
+              AND julianday(c.merged_at) < julianday(?3) AND ${dateRank("c")} > ${dateRank("o")})`,
+      )
+      .run(slug, key, until).changes;
     counts.confirmations += move("merge_confirm", "project", "merged_at", "OR IGNORE");
-    // What is left has a row under the old key already, which GitHub or an export gave.
-    db.query("DELETE FROM merge_confirm WHERE project = ?1 AND julianday(merged_at) < julianday(?2)").run(key, until);
+    counts.dropped += db
+      .query("DELETE FROM merge_confirm WHERE project = ?1 AND julianday(merged_at) < julianday(?2)")
+      .run(key, until).changes;
   }
   return counts;
 }
