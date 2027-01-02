@@ -85,10 +85,10 @@ separate deployment (`netgate-monitoring`); don't add OTel plumbing here.
   immediately after deploying the code that creates the table. Rows written by the
   serve job first take the low rowids and the backfill refuses rather than misorder.
 - **CI's required checks run on Ubuntu; the `macOS` job is not required.** It has its own
-  workflow (`macos.yml`), reruns the suite and adds `plutil` and the Swift app, so read
-  it even though a merge does not wait for it: red with no steps is a runner that never
-  came, red with steps is a real failure. **The Linux service arm still has no CI**: no
-  job starts systemd. What stands in for it is `test/deploy-units.test.ts`,
+  workflow (`macos.yml`), reruns the suite and adds `plutil` and the Swift app. A merge
+  does not wait for it and a green `ci` run does not include it, so read it as well. When
+  no runner came, its annotation says "not acquired by Runner"; for any other red, read
+  the failing step. **The Linux service arm still has no CI**: no job starts systemd. What stands in for it is `test/deploy-units.test.ts`,
   which reads the unit **template** as text and compares it to the plist — so it sees
   drift between the two spellings, and nothing about the file `sed` writes or how
   systemd parses it. Anything only a real systemd would catch (that it keeps an empty

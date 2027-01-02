@@ -4,8 +4,8 @@
 # NOT a required check, and not a job in `ci.yml`: GitHub does not always have a
 # macOS runner. On 2026-12-28 three runs on `main` waited 15 minutes, got none and
 # turned the whole `ci` run red with every test in it green. Here a missing runner
-# turns only this run red, with no steps in it. A red run WITH steps is a real
-# failure, not noise.
+# turns only this run red, and the job's annotation says "not acquired by Runner".
+# Read any other red: a green `ci` run says nothing about macOS.
 name: macos
 
 on:
