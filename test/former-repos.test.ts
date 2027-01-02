@@ -21,7 +21,7 @@ import { SqliteStore } from "../src/store";
 const DIR = "/w/meter";
 const OLD = "acme/old-meter";
 const NEW = "acme/meter";
-const UNTIL = "2026-12-18T17:20:04Z";
+const UNTIL = "2026-12-18T17:20:04.000Z";
 const FORMER = { slug: OLD, until: UNTIL };
 const repoPaths = { [NEW]: DIR };
 const repoUrls = { [DIR]: NEW, [OLD]: OLD };
@@ -215,6 +215,28 @@ describe("the script", () => {
     rmSync(repo, { recursive: true });
     expect(backfill().exitCode).toBe(1);
   });
+  test("opens the --db database, not the config's", async () => {
+    const repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
+    merge("july", JUL, 14, { project: repo, repo });
+    const other = join(dir, "other.db");
+    new SqliteStore(other).close();
+    const got = await run({ db: other, formerRepos: { [repo]: FORMER } }, "--db", path);
+    expect(got.out[0]).toContain(": 2 event repos, ");
+  });
+  test("waits for a write that is under way, and reads what it wrote", async () => {
+    const repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
+    merge("july", JUL, 14, { project: repo, repo });
+    const held = Bun.spawn(["bun", "-e", `
+      const db = new (require("bun:sqlite").Database)(${JSON.stringify(path)});
+      db.exec("BEGIN IMMEDIATE; UPDATE pipeline_event SET quote = quote || '.'");
+      console.log("held");
+      await Bun.sleep(1500);
+      db.exec("COMMIT");`], { stdout: "pipe" });
+    await held.stdout.getReader().read();
+    const got = await run({ db: path, formerRepos: { [repo]: FORMER } }, "--write");
+    await held.exited;
+    expect(got.out[0]).toContain(": 2 event repos, ");
+  });
   test("refuses when the checkout's git log cannot be read", async () => {
     confirm(14, "old14", JUL_MERGED);
     const got = await run({ db: path, formerRepos: { [DIR]: FORMER } }, "--write");
@@ -224,6 +246,7 @@ describe("the script", () => {
   test("does nothing with no entry, and refuses an unknown argument or a missing database", async () => {
     expect(await run({ db: path })).toEqual({ code: 0, out: ["no formerRepos in the config: nothing to rekey"] });
     expect((await run({ db: path }, "--wirte")).code).toBe(2);
+    expect(await rekeyMain(["--write"], () => {})).toBe(2);
     expect((await run({ formerRepos: { [DIR]: FORMER } }, "--db", join(dir, "none.db"))).code).toBe(2);
   });
 });
@@ -282,7 +305,14 @@ describe("the config", () => {
     expect({ ...cfg({ formerRepos: { [`${DIR}/`]: FORMER } }).formerRepos }).toEqual({ [DIR]: FORMER });
     expect(cfg({}).formerRepos).toBeUndefined();
   });
+  test("writes the time in UTC, which SQLite reads whatever the offset was", () => {
+    for (const until of ["2026-12-18T17:20:04Z", "2026-12-18T18:20:04+01:00", "2026-12-19T08:20:04+15:00"]) {
+      expect(cfg({ formerRepos: { [DIR]: { slug: OLD, until } } }).formerRepos![DIR]!.until).toBe(UNTIL);
+    }
+  });
   test.each([
+    ["a time that is not ISO", { [DIR]: { slug: OLD, until: "Dec 18 2026 17:20 GMT+01:00" } }, /with an offset/],
+    ["an ISO time that does not exist", { [DIR]: { slug: OLD, until: "2026-13-18T17:20:04Z" } }, /with an offset/],
     ["a list", [FORMER], /must be an object/],
     ["a relative key", { meter: FORMER }, /absolute checkout path/],
     ["a URL for a slug", { [DIR]: { slug: "https://github.com/a/b", until: UNTIL } }, /owner\/repo/],
@@ -297,7 +327,7 @@ describe("the config", () => {
   });
   test("drops a derived alias for the former slug", () => {
     const base = { ...cfg({ formerRepos: { [DIR]: FORMER } }), localRoot: dir };
-    const got = withDerivedRepoPaths(base, { cwds: [], exported: [{ slug: OLD, path: DIR }, { slug: "acme/other", path: "/w/other" }] });
+    const got = withDerivedRepoPaths(base, { cwds: [], exported: [{ slug: "Acme/Old-Meter", path: DIR }, { slug: "acme/other", path: "/w/other" }] });
     expect({ ...got.repoPaths }).toEqual({ "acme/other": "/w/other" });
   });
 });

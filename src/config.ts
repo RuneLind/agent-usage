@@ -873,13 +873,13 @@ export function parseConfig(text: string): SyncConfig {
         throw new Error(`config.formerRepos["${k}"].slug must be a GitHub "owner/repo" coordinate`);
       }
       // An offset is required: a bare date-time is read in the host's own zone.
-      if (typeof until !== "string" || !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(until) || Number.isNaN(Date.parse(until))) {
+      if (typeof until !== "string" || !/^\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.test(until) || Number.isNaN(Date.parse(until))) {
         throw new Error(`config.formerRepos["${k}"].until must be an ISO time with an offset (e.g. "2026-12-18T17:20:04Z")`);
       }
       if (Object.keys(repoPaths ?? {}).some((p) => p.toLowerCase() === slug.toLowerCase())) {
         throw new Error(`config.formerRepos["${k}"].slug "${slug}" is also a config.repoPaths key: remove it there`);
       }
-      formerRepos[k.replace(/\/+$/, "")] = { slug, until };
+      formerRepos[k.replace(/\/+$/, "")] = { slug, until: new Date(until).toISOString() };
     }
   }
 
