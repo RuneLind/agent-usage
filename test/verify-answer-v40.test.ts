@@ -47,7 +47,9 @@ const contentFor = (c: { channel: string; text: string }) =>
     ? [{ type: "tool_use", id: "t1", name: "Bash", input: { command: `# gate: ${c.text}\ngh pr merge 5 --squash` } }]
     : c.channel === "command"
       ? [{ type: "tool_use", id: "t1", name: "Bash", input: { command: c.text } }]
-      : c.channel === "implementer"
+      : c.channel === "implementer-prompt" // `text` is the whole prompt
+        ? launch("opus-implementer", c.text)
+        : c.channel === "implementer"
         ? launch("opus-implementer", `# verify: ${c.text}\n\nImplement fix round 2 of P3.`)
         : c.channel === "reviewer"
           ? launch("code-reviewer", `# verify: ${c.text}\nReview target: https://github.com/RuneLind/muninn/pull/912\nAdversarial verify of P3 fix round 2 on the PR.`)

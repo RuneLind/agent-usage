@@ -94,7 +94,7 @@ import { dirname, join } from "node:path";
  * current one — is in `docs/pipeline-markers-changelog.md`. A bump adds its
  * entry there.
  */
-export const PIPELINE_MARKERS_VERSION = 44;
+export const PIPELINE_MARKERS_VERSION = 45;
 
 /**
  * The other end of the contract, pinned to a commit — PROVENANCE, not the alarm.
@@ -6312,25 +6312,49 @@ function gatesInLine(
  * Claude Code can store prose between tool calls only as a paraphrase and
  * stores a call word for word. claude-skills `hooks/verify-gate-deny.sh`
  * reads the same lines with this anchor: case-sensitive, leading only (blank
- * lines allowed, the first other line ends the block, a `# gate:` line
- * included), the text after `verify:` read by the prose grammar
- * (`gatesInLine`). So a `# verify:` line under a `# gate:` line is a copy. A
+ * lines and `FIX_LOOP_COMMENT_RE` lines allowed, the first other line ends the
+ * block, a `# gate:` line included), the text after `verify:` read by the prose
+ * grammar (`gatesInLine`). So a `# verify:` line under a `# gate:` line is a copy. A
  * reviewer launch's is no statement: the extractor reads launches only on
  * `IMPLEMENTER_AGENT_TYPES`.
  * Shared case table: `test/fixtures/verify-answer-cases.json`.
  */
 export const VERIFY_COMMENT_RE = /^[ \t]*#[ \t]*verify:[ \t]*/;
 
-/** The text after `verify:` of each leading `# verify:` line of a launch prompt or a Bash command. */
-export function leadingVerifyComments(text: string): string[] {
-  const out: string[] = [];
+/**
+ * A rebuild or class check as a leading comment (v45): the statement itself
+ * after the `#`, with no second label (`# rebuild check: PR 3 — …`), in any
+ * casing, as the prose door reads it. It stands among the `# verify:` lines in
+ * any order. Only a Bash command's states a decision; on a launch prompt it is
+ * passed over, so a `# verify:` line below it is still read.
+ */
+const FIX_LOOP_COMMENT_RE = /^[ \t]*#[ \t]*(?=(?:rebuild[ \t]+check|class[ \t]+check|klassesjekk(?:en)?)\b)/i;
+
+/** The leading statement comments of a launch prompt or a Bash command, each without its `#` (and `verify:`). */
+function leadingStatementComments(text: string): { verify: string[]; fixLoop: string[] } {
+  const out = { verify: [] as string[], fixLoop: [] as string[] };
   for (const line of text.split("\n")) {
     if (!line.trim()) continue;
-    const m = VERIFY_COMMENT_RE.exec(line);
+    const verify = VERIFY_COMMENT_RE.exec(line);
+    const m = verify ?? FIX_LOOP_COMMENT_RE.exec(line);
     if (!m) break;
-    out.push(line.slice(m[0].length).trim());
+    (verify ? out.verify : out.fixLoop).push(line.slice(m[0].length).trim());
   }
   return out;
+}
+
+/** The text after `verify:` of each leading `# verify:` line of a launch prompt or a Bash command. */
+export function leadingVerifyComments(text: string): string[] {
+  return leadingStatementComments(text).verify;
+}
+
+/** The rebuild and class checks a Bash command's leading comments state, as prose would mint them. */
+function fixLoopCommentStatements(command: string): { kind: PipelineEventKind; quote: string }[] {
+  return leadingStatementComments(command).fixLoop.flatMap((line) =>
+    gatesInLine(line).flatMap((g) =>
+      (g.kind === "rebuild-check" || g.kind === "class-check") && g.quote ? [{ kind: g.kind, quote: g.quote }] : [],
+    ),
+  );
 }
 
 /** The leading `# verify:` lines that state a verify line `gatesInLine` mints, quoted. */
@@ -6836,6 +6860,10 @@ export function pipelineEventsFromEntry(
     // The command's leading `# verify:` lines (v43), as on a launch above.
     verifyCommentStatements(command).forEach((q, k) =>
       push("gate-verify", seq + k * LAUNCH_REF_SEQ_STRIDE, q, { toolUseId: id }),
+    );
+    // ...and its `# rebuild check:` and `# class check:` lines (v45).
+    fixLoopCommentStatements(command).forEach((s, k) =>
+      push(s.kind, seq + k * LAUNCH_REF_SEQ_STRIDE, s.quote, { toolUseId: id }),
     );
     // THE LEADING `#` COMMENTS COME OUT FIRST (v13) — before the heredoc split
     // and before the lexer, because a leading comment is neither. See

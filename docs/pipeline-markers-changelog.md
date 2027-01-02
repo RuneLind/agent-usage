@@ -955,3 +955,24 @@ shipped.
 - Fixtures: a row in `verify-statement-cases.json` for two scoped briefs that
   state no round number holds the ledger and the hook to the word. The numbered
   row beside it is a control that passed before too.
+
+45 — rebuild and class checks on a command. A `# rebuild check: …` or
+`# class check: …` comment at the top of any Bash command mints `rebuild-check`
+or `class-check`, as the same line in prose does (Norwegian `# klassesjekk: …`
+too). One audit window lost 24 rebuild checks that Claude Code had stored only
+as a paraphrase; a command is stored word for word.
+- The comment is the statement itself: no second label, unlike `# verify:`. It
+  stands among the `# verify:` lines in any order, and a blank line between is
+  fine. The first other line ends the block, so a line under `# gate:`, another
+  comment or a command is a copy.
+- A line that states nothing (a template, no S count, no decision) mints
+  nothing and does not end the block, so a `# verify:` line below it is read.
+- On an agent prompt the lines state nothing. A `# verify:` line below one on an
+  `opus-implementer` prompt is still read.
+- The same line in prose, or on a second command, is one decision: the ledger's
+  fold is unchanged.
+- Fixtures: `verify-answer-cases.json` gains the channel `implementer-prompt`
+  (`text` is the whole prompt) and the v45 rows, which the verify-gate hook's
+  tests read too; `gate-shapes.json` pins the new rule text.
+- Stored rows: none to rebuild. No transcript on the laptop held such a comment
+  before this version (2027-01-02).

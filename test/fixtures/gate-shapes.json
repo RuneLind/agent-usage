@@ -174,11 +174,11 @@
       "anchors": [
         {
           "file": "global/CLAUDE.md",
-          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, class check, rebuild check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
+          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, class check, rebuild check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
         },
         {
           "file": "review-floor/SKILL.md",
-          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, class check, rebuild check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
+          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, class check, rebuild check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
         }
       ],
       "expectCount": 19,
@@ -192,11 +192,11 @@
       "anchors": [
         {
           "file": "global/CLAUDE.md",
-          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, class check, rebuild check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
+          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, class check, rebuild check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
         },
         {
           "file": "review-floor/SKILL.md",
-          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, class check, rebuild check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
+          "text": "- **Channel rule, campaign and ad-hoc alike:** every ledger-parsed compliance line — campaign gate, split check, closing gate, review-floor statement, triviality line, ceremony check, class check, rebuild check, verify-pass line — is *stated in a channel the ledger parses and, except for a `# verify:` line on an agent prompt, the user reads*: the merge command's `# gate: <line>`, the first line after any `# verify:` lines, for the lines a merge carries (review-floor statement, triviality line, campaign gate, split check at a merge, and the closing gate, which rides the campaign's last merge command in its enumerating form), and assistant prose for every other line (ceremony check, a split check away from a merge). A verify-pass line, or its skip, is best stated as `# verify: <line>` at the top of any Bash command, one line per pass (leading lines only; blanks allowed), above the `# gate:` line on a merge command."
         }
       ],
       "expectCount": 19,
@@ -455,7 +455,7 @@
           "text": "- **Class check at round 3:** at the third fix round touching the SAME surface, stop patching findings and state one line — enumerate the state space or defer to follow-up — then do that, not a fourth per-finding patch."
         }
       ],
-      "expectCount": 19,
+      "expectCount": 27,
       "kinds": ["class-check"],
       "channels": ["prose"],
       "line": "class check: round 3 on the ledger's gate association — enumerating the state space."
@@ -501,7 +501,7 @@
           "text": "- **Class check at round 3:** at the third fix round touching the SAME surface, stop patching findings and state one line — enumerate the state space or defer to follow-up — then do that, not a fourth per-finding patch."
         }
       ],
-      "expectCount": 19,
+      "expectCount": 27,
       "kinds": ["class-check"],
       "channels": ["prose"],
       "line": "class check: round 3 on the merge-command shell lexer — deferring to follow-up, merging."
@@ -515,7 +515,7 @@
           "text": "- **Rebuild check, before any fix round** (added 2026-09-03 — the WRITE side of the decision section): read the PR body's `## Decisions not in the spec`. Classify each decision as **in-slice** (a choice the slice left open) or **slice-changing** (it alters what the slice asked for, contradicts it, or is a user overrule). If **S ≥ 1 slice-changing** decisions exist, do not open a fix round on that branch — state one line, count first, \"rebuild check: PR N — D decisions, S slice-changing — rebuilding because … / patching because S = 0\", and on rebuild correct the plan slice, close the PR unmerged, and dispatch a fresh `opus-implementer` from the corrected slice. Rationale: fix rounds are the least-reviewed code shipped (12/12 injecting, round 8), and a PR whose executor decided the design is a spec defect, not a code defect. An overrule always re-enters as a spec correction, never as a review comment. **The ≥3-total-decisions trigger is retired (round 9, 2026-09-10):** 16 of 16 rebuild-check lines that window chose \"patching\" against PRs declaring 4–10 decisions, every one \"inside the slice\" — a total count does not fork. S is the trigger; a line that states no S is not a rebuild check."
         }
       ],
-      "expectCount": 9,
+      "expectCount": 17,
       "kinds": ["rebuild-check"],
       "channels": ["prose"],
       "line": "rebuild check: PR 3 — 6 decisions, 0 slice-changing — patching because S = 0."
@@ -529,7 +529,7 @@
           "text": "- **Rebuild check, before any fix round** (added 2026-09-03 — the WRITE side of the decision section): read the PR body's `## Decisions not in the spec`. Classify each decision as **in-slice** (a choice the slice left open) or **slice-changing** (it alters what the slice asked for, contradicts it, or is a user overrule). If **S ≥ 1 slice-changing** decisions exist, do not open a fix round on that branch — state one line, count first, \"rebuild check: PR N — D decisions, S slice-changing — rebuilding because … / patching because S = 0\", and on rebuild correct the plan slice, close the PR unmerged, and dispatch a fresh `opus-implementer` from the corrected slice. Rationale: fix rounds are the least-reviewed code shipped (12/12 injecting, round 8), and a PR whose executor decided the design is a spec defect, not a code defect. An overrule always re-enters as a spec correction, never as a review comment. **The ≥3-total-decisions trigger is retired (round 9, 2026-09-10):** 16 of 16 rebuild-check lines that window chose \"patching\" against PRs declaring 4–10 decisions, every one \"inside the slice\" — a total count does not fork. S is the trigger; a line that states no S is not a rebuild check."
         }
       ],
-      "expectCount": 9,
+      "expectCount": 17,
       "kinds": ["rebuild-check"],
       "channels": ["prose"],
       "line": "rebuild check: PR 6 — 3 decisions, 1 slice-changing — rebuilding because the slice asked for the opposite."
@@ -842,7 +842,7 @@
     {
       "name": "the # verify: channel in the campaign's channel paragraph (fable-orchestrate, v43; VERIFY_COMMENT_RE, IMPLEMENTER_AGENT_TYPES)",
       "file": "fable-orchestrate/SKILL.md",
-      "text": "Lines not tied to a merge — rebuild check, class check, stop rule — stay in assistant prose. A verify-pass line, or its skip, is best stated as a leading `# verify: <line>` on a Bash command (review-floor's channel rule), and may open an opus-implementer launch's prompt. Writing any of them into a wiki-log entry, a squash-message body or a `# gate:` line is a **copy, not the statement**, as is a `# verify:` line under a leading `# gate:` line, and a `# verify:` line on any other agent type states nothing."
+      "text": "The stop rule stays in assistant prose. A verify-pass line, or its skip, is best stated as a leading `# verify: <line>` on a Bash command (review-floor's channel rule), and may open an opus-implementer launch's prompt. A rebuild check or a class check is best stated as a leading `# rebuild check: …` or `# class check: …` on a Bash command, never on a prompt. Writing any of them into a wiki-log entry, a squash-message body or a `# gate:` line is a **copy, not the statement**, as is any of these comment lines under a leading `# gate:` line, and a `# verify:` line on any other agent type states nothing."
     },
     {
       "name": "the round's close: stated as a leading # verify: line on a Bash command in an earlier message, or in prose (fable-orchestrate, v43; VERIFY_COMMENT_RE)",
@@ -857,12 +857,12 @@
     {
       "name": "the copy rule: every other tool call is a copy except a leading # verify: line, and one inside or under a # gate: line is a copy (global, v43; VERIFY_COMMENT_RE)",
       "file": "global/CLAUDE.md",
-      "text": "Writing the line into a wiki-log entry, a squash-message body, or any other tool call is a copy, not the statement, except a leading `# verify:` line as above. A verify clause inside a leading `# gate:` line, or a `# verify:` line under it, is a copy too."
+      "text": "Writing the line into a wiki-log entry, a squash-message body, or any other tool call is a copy, not the statement, except a leading `# verify:`, `# rebuild check:` or `# class check:` line as above. Any of the three inside a leading `# gate:` line, or under it, is a copy too."
     },
     {
       "name": "the copy rule: every other tool call is a copy except a leading # verify: line, and one inside or under a # gate: line is a copy (review-floor, v43; VERIFY_COMMENT_RE)",
       "file": "review-floor/SKILL.md",
-      "text": "Writing the line into a wiki-log entry, a squash-message body, or any other tool call is a copy, not the statement, except a leading `# verify:` line as above. A verify clause inside a leading `# gate:` line, or a `# verify:` line under it, is a copy too."
+      "text": "Writing the line into a wiki-log entry, a squash-message body, or any other tool call is a copy, not the statement, except a leading `# verify:`, `# rebuild check:` or `# class check:` line as above. Any of the three inside a leading `# gate:` line, or under it, is a copy too."
     },
     {
       "name": "a branch renamed before its review; the ledger follows only a same-session, same-repo git branch -m/-M/--move that ran (global, v41, renamedBranches and the branch-rename kind)",
@@ -933,6 +933,21 @@
       "name": "the gate line is the first line after any # verify: lines (review-floor, v43)",
       "file": "review-floor/SKILL.md",
       "text": "REFUSES any `gh pr merge` whose first line after any `# verify:` lines is not `# gate: <the gate line>` unless a prior turn's prose already states it"
+    },
+    {
+      "name": "the # rebuild check: and # class check: channel (global, v45; FIX_LOOP_COMMENT_RE)",
+      "file": "global/CLAUDE.md",
+      "text": "A rebuild check or a class check is best stated at the top of a Bash command too (markers v45), as the line itself after the `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`. Such lines stand among the `# verify:` lines in any order, and where a rule says \"after any `# verify:` lines\", they count as such lines. In prose they still count; on an agent prompt they state nothing."
+    },
+    {
+      "name": "the # rebuild check: and # class check: channel (review-floor, v45; FIX_LOOP_COMMENT_RE)",
+      "file": "review-floor/SKILL.md",
+      "text": "A rebuild check or a class check is best stated at the top of a Bash command too (markers v45), as the line itself after the `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`. Such lines stand among the `# verify:` lines in any order, and where a rule says \"after any `# verify:` lines\", they count as such lines. In prose they still count; on an agent prompt they state nothing."
+    },
+    {
+      "name": "the # rebuild check: and # class check: channel (opencode, v45; FIX_LOOP_COMMENT_RE)",
+      "file": "opencode/review-floor.md",
+      "text": "A verify pass or its skip may instead stand on a shell command (see The verify hold), and so may a rebuild check or a class check, as the line itself after a leading `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`."
     }
   ]
 }
