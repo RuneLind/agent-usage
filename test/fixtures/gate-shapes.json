@@ -455,7 +455,7 @@
           "text": "- **Class check at round 3:** at the third fix round touching the SAME surface, stop patching findings and state one line — enumerate the state space or defer to follow-up — then do that, not a fourth per-finding patch."
         }
       ],
-      "expectCount": 27,
+      "expectCount": 28,
       "kinds": ["class-check"],
       "channels": ["prose"],
       "line": "class check: round 3 on the ledger's gate association — enumerating the state space."
@@ -501,7 +501,7 @@
           "text": "- **Class check at round 3:** at the third fix round touching the SAME surface, stop patching findings and state one line — enumerate the state space or defer to follow-up — then do that, not a fourth per-finding patch."
         }
       ],
-      "expectCount": 27,
+      "expectCount": 28,
       "kinds": ["class-check"],
       "channels": ["prose"],
       "line": "class check: round 3 on the merge-command shell lexer — deferring to follow-up, merging."
@@ -937,12 +937,12 @@
     {
       "name": "the # rebuild check: and # class check: channel (global, v45; FIX_LOOP_COMMENT_RE)",
       "file": "global/CLAUDE.md",
-      "text": "A rebuild check or a class check is best stated at the top of a Bash command too (markers v45), as the line itself after the `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`. Such lines stand among the `# verify:` lines in any order, and where a rule says \"after any `# verify:` lines\", they count as such lines. State a rebuild check on a command before the merge, never on the merge command itself: it decides whether a fix round runs, so the ledger reads one that comes with the merge as missing. In prose both lines still count; on an agent prompt they state nothing."
+      "text": "A rebuild check or a class check is best stated at the top of a Bash command too (markers v45), as the line itself after the `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`. Such lines stand among the `# verify:` lines in any order, and where a rule says \"after any `# verify:` lines\", they count as such lines. Write each as plain text on one line: one in bold, in backticks or behind a bullet states nothing, one that runs over two lines is cut at the first, and no `# verify:` line below either is read. State a rebuild check on a command before the merge, never on the merge command itself: it decides whether a fix round runs, so the ledger reads one that comes with the merge as missing. In prose both lines still count; on an agent prompt they state nothing."
     },
     {
       "name": "the # rebuild check: and # class check: channel (review-floor, v45; FIX_LOOP_COMMENT_RE)",
       "file": "review-floor/SKILL.md",
-      "text": "A rebuild check or a class check is best stated at the top of a Bash command too (markers v45), as the line itself after the `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`. Such lines stand among the `# verify:` lines in any order, and where a rule says \"after any `# verify:` lines\", they count as such lines. State a rebuild check on a command before the merge, never on the merge command itself: it decides whether a fix round runs, so the ledger reads one that comes with the merge as missing. In prose both lines still count; on an agent prompt they state nothing."
+      "text": "A rebuild check or a class check is best stated at the top of a Bash command too (markers v45), as the line itself after the `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`. Such lines stand among the `# verify:` lines in any order, and where a rule says \"after any `# verify:` lines\", they count as such lines. Write each as plain text on one line: one in bold, in backticks or behind a bullet states nothing, one that runs over two lines is cut at the first, and no `# verify:` line below either is read. State a rebuild check on a command before the merge, never on the merge command itself: it decides whether a fix round runs, so the ledger reads one that comes with the merge as missing. In prose both lines still count; on an agent prompt they state nothing."
     },
     {
       "name": "the # rebuild check: and # class check: channel (opencode, v45; FIX_LOOP_COMMENT_RE)",
