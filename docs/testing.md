@@ -106,8 +106,8 @@ name is kept) run on **`ubuntu-latest`**, and `main` requires both by name. The 
 job has a workflow of its own, `.github/workflows/macos.yml`, runs on
 **`macos-latest`** and is **not required**: GitHub sometimes has no such runner for 15
 minutes and then gives up, and that must not turn the `ci` run red. It runs the whole
-suite again plus `plutil -lint` and the Swift app's build, so a red one with steps in it
-still needs a fix. When `typecheck + test`
+suite again plus `plutil -lint` and the Swift app's build, so read a red one: its
+annotation says "not acquired by Runner" when no runner came. When `typecheck + test`
 still ran on macOS, its `bun test` step read
 **63-88 s** on the runner on 2026-09-06. (A range, a DATE and the command that produced it, rather
 than samples: the five individual values this sentence used to name were one
@@ -131,7 +131,7 @@ quote a range. Every number here counts a live population and moves with it — 
 test count with every PR that adds one, the run counts with every day — so the
 date and the command are the claim, and the numbers are only what they read on
 that date.) All jobs
-carry a 15-minute timeout (the default is 360) and the workflow cancels
+carry a 15-minute timeout (the default is 360) and each workflow cancels its own
 superseded runs on the same ref. `typecheck + test` is `bun install
 --frozen-lockfile` → a `jq` assertion → `lsof` if the image lacks it →
 `tsc --noEmit` → the desktop Python tests → `bun test`; the assertion is there because the
