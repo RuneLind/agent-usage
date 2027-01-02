@@ -2439,7 +2439,8 @@ export class SqliteStore
    * them, and both read as absent there.
    */
   private folderNameSeeds: readonly string[] | undefined;
-  /** `formerRepoKeyer`, and the slugs it answers with. No initializers, as above. */
+  /** `cfg.formerRepos`, `formerRepoKeyer` over it, and the slugs it answers with. No initializers, as above. */
+  private formerRepos: FormerRepos | undefined;
   private formerKey: ReturnType<typeof formerRepoKeyer>;
   private formerSlugs: readonly string[] | undefined;
   private folderNameCache: { names: Set<string>; maxRowid: number } | undefined;
@@ -2451,6 +2452,7 @@ export class SqliteStore
     this.storableRoots = normalizeStorableRoots(opts.roots);
     this.onOpenLog = opts.onOpenLog;
     this.folderNameSeeds = opts.repoPaths ? Object.entries(opts.repoPaths).flat() : undefined;
+    this.formerRepos = opts.formerRepos;
     this.formerKey = formerRepoKeyer(opts.formerRepos);
     this.formerSlugs = Object.values(opts.formerRepos ?? {}).map((f) => f.slug);
     this.db = new Database(path, { create: true });
@@ -2847,20 +2849,14 @@ export class SqliteStore
     // the PR's, whichever commit a re-read names, and a git re-read of
     // meadow-console's rewritten history, or of a repo that gained a
     // checkout, otherwise swapped GitHub's time for a committer date or NULL
-    // and flip-flopped with the dating half. UNLESS it is another PR's merge:
-    // another sha AND another subject, committed more than a day after the
-    // stored time, is the number used again by the repo its checkout moved to
-    // (`formerRepos`; agent-usage #13 kept claude-usage #13's July date). A
-    // better time alone does not
+    // and flip-flopped with the dating half. A better time alone does not
     // move `confirmed_at`, which the queued-row guard reads as "first seen".
     const rank = (t: string) =>
       `(CASE WHEN ${t}.merged_at IS NULL THEN 0 WHEN COALESCE(${t}.merged_at_approx, 0) = 1 THEN 1 ELSE 2 END)`;
     const takeTime =
       `((${rank("excluded")} = 2 AND excluded.merged_at IS NOT merge_confirm.merged_at)` +
       ` OR ${rank("excluded")} > ${rank("merge_confirm")}` +
-      ` OR (excluded.sha IS NOT merge_confirm.sha AND ${rank("merge_confirm")} < 2)` +
-      ` OR (excluded.sha IS NOT merge_confirm.sha AND excluded.subject IS NOT merge_confirm.subject` +
-      ` AND julianday(excluded.merged_at) > julianday(merge_confirm.merged_at) + 1))`;
+      ` OR (excluded.sha IS NOT merge_confirm.sha AND ${rank("merge_confirm")} < 2))`;
     this.upsertMergeConfirmStmt = this.own(this.db.query(
       `INSERT INTO merge_confirm (project, pr_number, sha, subject, confirmed_at, source, merged_at, merged_at_approx)
        VALUES ($project, $pr_number, $sha, $subject, $confirmed_at, $source, $merged_at, $merged_at_approx)
@@ -6787,11 +6783,17 @@ export class SqliteStore
     const ledgeredPrs = opts.exportedMerges?.length
       ? (this.db
           .query(
-            `SELECT DISTINCT COALESCE(repo, project) AS repo, pr_number AS prNumber
+            `SELECT COALESCE(repo, project) AS repo, pr_number AS prNumber,
+                    MIN(timestamp) AS first, MAX(timestamp) AS last
                FROM pipeline_merge_event
-              WHERE pr_number IS NOT NULL AND COALESCE(repo, project) IS NOT NULL`,
+              WHERE pr_number IS NOT NULL AND COALESCE(repo, project) IS NOT NULL
+              GROUP BY COALESCE(repo, project), pr_number`,
           )
-          .all() as { repo: string; prNumber: number }[])
+          .all() as { repo: string; prNumber: number; first: string; last: string }[]).flatMap(
+          ({ repo, prNumber, first, last }) =>
+            // A moved checkout's number can be both repos' PR.
+            [...new Set([first, last].map((at) => this.formerKey?.(repo, at) ?? repo))].map((r) => ({ repo: r, prNumber })),
+        )
       : [];
     return {
       ...base,
@@ -8479,7 +8481,7 @@ export class SqliteStore
    */
   upsertMergeConfirm(c: LedgerConfirm): boolean {
     return this.upsertMergeConfirmStmt.run({
-      $project: c.project,
+      $project: this.confirmProject(c),
       $pr_number: c.prNumber,
       $sha: c.sha,
       $subject: c.subject,
@@ -8488,6 +8490,26 @@ export class SqliteStore
       $merged_at: c.mergedAt ?? null,
       $merged_at_approx: c.mergedAt ? (c.mergedAtApprox ? 1 : 0) : null,
     }).changes > 0;
+  }
+
+  /**
+   * The key a confirmation is stored under. In a checkout that moved
+   * (`formerRepos`) one `git log` holds both repos' commits, and one row per
+   * (checkout, number) let the new repo's #13 overwrite the old one's: a commit
+   * from before the move is filed under the former slug. A row stored there
+   * before the move was configured goes with it, first. One that holds THIS new
+   * commit under an old time is the overwritten kind and is dropped.
+   */
+  private confirmProject(c: LedgerConfirm): string {
+    const former = this.formerRepos?.[c.project];
+    if (!former || !c.mergedAt) return c.project;
+    const old = Date.parse(c.mergedAt) < Date.parse(former.until);
+    const args = [c.project, c.prNumber, former.until] as const;
+    const stored = "project = ?1 AND pr_number = ?2 AND julianday(merged_at) < julianday(?3)";
+    this.db.query(`UPDATE OR IGNORE merge_confirm SET project = ?4 WHERE ${stored} AND sha IS NOT ?5`)
+      .run(...args, former.slug, old ? null : c.sha);
+    this.db.query(`DELETE FROM merge_confirm WHERE ${stored}`).run(...args);
+    return old ? former.slug : c.project;
   }
 
   /** GitHub's `mergedAt` onto a stored confirmation of that sha (round-20 P4). */

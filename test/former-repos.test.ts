@@ -51,7 +51,6 @@ const merge = (sessionId: string, at: string, pr: number, over: Record<string, u
 };
 const confirm = (sha: string, subject: string, mergedAt: string, over: Record<string, unknown> = {}) =>
   s.upsertMergeConfirm({ project: DIR, prNumber: 13, sha, subject, confirmedAt: DEC_MERGED, mergedAt, ...over });
-const stored = () => s.db.query("SELECT sha, merged_at AS at, merged_at_approx AS approx FROM merge_confirm").get();
 const rows = (sinceIso: string, untilIso?: string) =>
   buildPipelineLedger({
     ...s.pipelineLedgerInput(sinceIso, { repoPaths, repoUrls, ...(untilIso ? { untilIso } : {}) }),
@@ -122,20 +121,67 @@ describe("one number in both repos", () => {
   });
 });
 
-describe("a reused number's date", () => {
-  test("another PR's squash replaces the old PR's GitHub time", () => {
-    confirm("old13", "Weekly window (#13)", JUL_MERGED, { source: "gh" });
+describe("the stored confirmations", () => {
+  const all = (pr = 13) =>
+    s.db.query("SELECT project, sha, merged_at AS at, merged_at_approx AS approx FROM merge_confirm WHERE pr_number = ? ORDER BY project").all(pr);
+  /** The old PR's row as it was stored before the move was configured: under the checkout. */
+  const seedOld = (sha = "old13", subject = "Weekly window (#13)") =>
+    s.db.run("INSERT INTO merge_confirm (project, pr_number, sha, subject, confirmed_at, source, merged_at, merged_at_approx) VALUES (?, 13, ?, ?, ?, 'gh', ?, 0)", [DIR, sha, subject, JUL, JUL_MERGED]);
+  test("the new repo's squash gets its own row, and the old PR keeps its confirmation and GitHub time", () => {
+    seedOld();
+    put("squash-composed", "july", JUL, { prNumber: 13, quote: "Weekly window (#13)" });
+    for (let tick = 0; tick < 2; tick++) confirm("new13", "Scoped briefs (#13)", DEC_MERGED, { mergedAtApprox: true });
+    expect(all()).toEqual([
+      { project: DIR, sha: "new13", at: DEC_MERGED, approx: 1 },
+      { project: OLD, sha: "old13", at: JUL_MERGED, approx: 0 },
+    ]);
+    expect(rows("2026-07-01T00:00:00.000Z", "2026-08-01T00:00:00.000Z")).toEqual([
+      { repo: OLD, pr: 13, at: JUL_MERGED, sid: "july", state: "merged", unresolved: false },
+    ]);
+  });
+  test("an old commit read again is filed once, under the old repo, with the time it had", () => {
+    seedOld();
+    for (let tick = 0; tick < 2; tick++) confirm("old13", "Weekly window (#13)", "2026-07-17T09:57:00.000Z", { mergedAtApprox: true });
+    expect(all()).toEqual([{ project: OLD, sha: "old13", at: JUL_MERGED, approx: 0 }]);
+  });
+  test("a row that holds the new commit under the old date is replaced by the right one", () => {
+    seedOld("new13", "Scoped briefs (#13)");
     confirm("new13", "Scoped briefs (#13)", DEC_MERGED, { mergedAtApprox: true });
-    expect(stored()).toEqual({ sha: "new13", at: DEC_MERGED, approx: 1 });
+    expect(all()).toEqual([{ project: DIR, sha: "new13", at: DEC_MERGED, approx: 1 }]);
   });
-  test("the same PR's rewritten commit, a reworded one within the day, and an older one do not", () => {
-    confirm("a", "Weekly window (#13)", JUL_MERGED, { source: "gh" });
-    confirm("b", "Weekly window (#13)", DEC_MERGED, { mergedAtApprox: true });
-    confirm("c", "Weekly window, reworded (#13)", "2026-07-18T09:58:29.000Z", { mergedAtApprox: true });
-    confirm("d", "Something else (#13)", "2026-05-01T00:00:00.000Z", { mergedAtApprox: true });
-    confirm("e", "No date at all (#13)", null as unknown as string);
-    expect(stored()).toEqual({ sha: "e", at: JUL_MERGED, approx: 0 });
+  test("a scrape with no time moves nothing", () => {
+    confirm("new13", "Scoped briefs (#13)", DEC_MERGED);
+    confirm("new13b", "Scoped briefs (#13)", null as unknown as string);
+    expect(all()).toEqual([{ project: DIR, sha: "new13b", at: DEC_MERGED, approx: 0 }]);
   });
+  test("...not even an old row stored under the checkout", () => {
+    seedOld();
+    confirm("old13", "Weekly window (#13)", null as unknown as string);
+    expect(all()).toEqual([{ project: DIR, sha: "old13", at: JUL_MERGED, approx: 0 }]);
+  });
+  test("an old commit read after the new one leaves the new one's row", () => {
+    confirm("new13", "Scoped briefs (#13)", DEC_MERGED);
+    confirm("old13", "Weekly window (#13)", JUL_MERGED);
+    expect(all().map((r: any) => [r.project, r.sha])).toEqual([[DIR, "new13"], [OLD, "old13"]]);
+  });
+  test("in a repo that never moved, a later commit quoting the number leaves GitHub's time", () => {
+    const c = { project: "/w/other", prNumber: 13, confirmedAt: DEC };
+    s.upsertMergeConfirm({ ...c, sha: "a", subject: "Fix it (#13)", mergedAt: "2026-10-01T08:00:00.000Z", source: "gh" });
+    s.upsertMergeConfirm({ ...c, sha: "b", subject: "Follow-up for the flaky case (#13)", mergedAt: "2026-10-22T08:00:00.000Z", mergedAtApprox: true });
+    expect(all()).toMatchObject([{ at: "2026-10-01T08:00:00.000Z", approx: 0 }]);
+  });
+});
+
+test("an old PR does not stand in for the new repo's exported merge of the same number", () => {
+  merge("july", JUL, 38);
+  const ledgered = () =>
+    s.pipelineLedgerInput("2026-12-22T00:00:00.000Z", {
+    repoPaths, repoUrls,
+    exportedMerges: [{ user: "u", repo: NEW, prNumber: 38, mergedAt: "2026-12-28T10:00:00.000Z", sha: "x", title: "UI merge" }] as never,
+  }).ledgeredPrs;
+  expect(ledgered()).toEqual([{ repo: OLD, prNumber: 38 }]);
+  merge("dec", DEC, 38);
+  expect(ledgered()).toEqual([{ repo: OLD, prNumber: 38 }, { repo: DIR, prNumber: 38 }]);
 });
 
 describe("the config", () => {

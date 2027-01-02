@@ -275,8 +275,9 @@ cp claude-usage.example.json claude-usage.json
   old one a `repoUrls` identity (`"RuneLind/old-muninn": "RuneLind/old-muninn"`)
   so its PRs still link, and remove its `repoPaths` key: one left there is
   refused at load, because it would fold the slug back onto the checkout. The
-  split is made when rows are read (`src/former-repos.ts`); nothing stored
-  changes.
+  split is made when rows are read (`src/former-repos.ts`). Only confirmations
+  are also stored by it: a `merge_confirm` row from before `until` moves to
+  `slug` at the next refresh that reads its commit.
 - `repoUrls` (optional) — repo key → the GitHub **`owner/repo`** its PRs live
   under, which is the ONLY source of PR links on the plan page (`GET /api/plans`).
 
