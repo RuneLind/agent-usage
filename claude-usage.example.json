@@ -22,7 +22,11 @@
   },
   "repoUrls": {
     "acme-org/acme-platform-e2e": "acme-org/acme-platform-e2e",
-    "/Users/rune/source/private/muninn": "RuneLind/muninn"
+    "/Users/rune/source/private/muninn": "RuneLind/muninn",
+    "RuneLind/old-muninn": "RuneLind/old-muninn"
+  },
+  "formerRepos": {
+    "/Users/rune/source/private/muninn": { "slug": "RuneLind/old-muninn", "until": "2026-12-18T17:20:04Z" }
   },
   "planDir": "/Users/rune/source/private/mimir/plans",
   "plansEveryNTicks": 5,

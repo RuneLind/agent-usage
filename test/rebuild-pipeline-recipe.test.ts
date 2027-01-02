@@ -77,6 +77,7 @@ test("the happy path: stop, backup, rebuild on the backed-up DB, start, smoke; e
     "stop",
     `backup ${dir}/x.db`,
     `rebuild run ${dir}/scripts/backfill-pipeline.ts --config ${dir}/claude-usage.json --db ${dir}/x.db --force --rebuild`,
+    `rebuild run ${dir}/scripts/rekey-former-repos.ts --config ${dir}/claude-usage.json --db ${dir}/x.db --write`,
     "start",
     "smoke",
   ]);
