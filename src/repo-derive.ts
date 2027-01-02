@@ -25,6 +25,7 @@
 // NODE-ONLY: it spawns `git` and reads the transcript tree. The ledger itself
 // stays a pure function of the map this builds (`repoAliasMap`).
 
+import { withoutFormerSlugs } from "./former-repos";
 import { closeSync, openSync, readdirSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { remoteRootDir, rootsFromConfig, type SyncConfig } from "./config";
@@ -285,5 +286,8 @@ export function withDerivedRepoPaths<T extends SyncConfig | null>(
     opts.exported ??
     readRemoteConfirmExports(cfg.remotes.map((r) => ({ host: r.host, dir: remoteRootDir(r) }))).paths ??
     [];
-  return { ...cfg, repoPaths: mergeRepoPaths(cfg.repoPaths, derivedRepoPaths(local, exported)) };
+  return {
+    ...cfg,
+    repoPaths: withoutFormerSlugs(mergeRepoPaths(cfg.repoPaths, derivedRepoPaths(local, exported)), cfg.formerRepos),
+  };
 }

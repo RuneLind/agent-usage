@@ -257,6 +257,7 @@ export function openStore(
           knownHosts: knownHostsFromConfig(cfg),
           host: cfg.localHost ?? shortHostname(),
           ...(cfg.repoPaths ? { repoPaths: cfg.repoPaths } : {}),
+          ...(cfg.formerRepos ? { formerRepos: cfg.formerRepos } : {}),
         }
       : {}),
     onOpenLog: log,

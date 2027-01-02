@@ -257,6 +257,26 @@ cp claude-usage.example.json claude-usage.json
   `owner/repo` slugs `confirm-export` lists whatever their owner, for a repo the
   dashboard's ledger holds that this machine's `repoPaths`/`repoUrls` do not
   name (`["example-org/meadow-gizmo"]`).
+- `formerRepos` (optional) — a checkout that moved to another GitHub repo, keyed
+  by its path:
+
+  ```json
+  "formerRepos": {
+    "/Users/rune/source/private/muninn": { "slug": "RuneLind/old-muninn", "until": "2026-12-18T17:20:04Z" }
+  }
+  ```
+
+  The new repo numbers its PRs from 1 again, so without this its #13 and the old
+  repo's #13 are one ledger key: the new merge showed the old one's date, and
+  the old one linked to the new PR. Everything the ledger holds for the checkout
+  (its worktrees included) before `until` is filed under `slug`, the rest under
+  the checkout. `until` is when the new repo was created, with an offset. Point
+  the checkout's `repoUrls` and `repoPaths` entries at the new repo, give the
+  old one a `repoUrls` identity (`"RuneLind/old-muninn": "RuneLind/old-muninn"`)
+  so its PRs still link, and remove its `repoPaths` key: one left there is
+  refused at load, because it would fold the slug back onto the checkout. The
+  split is made when rows are read (`src/former-repos.ts`); nothing stored
+  changes.
 - `repoUrls` (optional) — repo key → the GitHub **`owner/repo`** its PRs live
   under, which is the ONLY source of PR links on the plan page (`GET /api/plans`).
 

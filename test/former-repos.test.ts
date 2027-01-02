@@ -1,0 +1,165 @@
+/**
+ * A checkout that moved to another GitHub repo (`config.formerRepos`): the new
+ * repo numbers its PRs from 1 again, so its #13 and the old repo's #13 met in
+ * one ledger key, and the new one took the old one's July date. Fixtures are
+ * agent-usage #13 and claude-usage #13, with their real times.
+ */
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseConfig } from "../src/config";
+import { formerRepoKeyer, type FormerRepos } from "../src/former-repos";
+import { buildPipelineLedger, repoAliasMap } from "../src/pipeline-ledger";
+import { PIPELINE_MARKERS_VERSION } from "../src/pipeline-markers";
+import { withDerivedRepoPaths } from "../src/repo-derive";
+import { SqliteStore } from "../src/store";
+
+const DIR = "/w/meter";
+const OLD = "acme/old-meter";
+const NEW = "acme/meter";
+const UNTIL = "2026-12-18T17:20:04Z";
+const former: FormerRepos = { [DIR]: { slug: OLD, until: UNTIL } };
+const repoPaths = { [NEW]: DIR };
+const repoUrls = { [DIR]: NEW };
+const aliases = repoAliasMap(repoPaths);
+const JUL = "2026-07-17T09:58:28.919Z";
+const JUL_MERGED = "2026-07-17T09:58:30.000Z";
+const DEC = "2026-12-23T20:55:50.922Z";
+const DEC_MERGED = "2026-12-23T20:55:54.000Z";
+
+let dir: string;
+let s: SqliteStore;
+let n = 0;
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "former-repos-"));
+  s = new SqliteStore(join(dir, "u.db"), { formerRepos: former });
+});
+afterEach(() => {
+  s.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+const put = (kind: string, sessionId: string, timestamp: string, over: Record<string, unknown> = {}) =>
+  s.upsertPipelineEvent({
+    host: "macpro", sessionId, uuid: `u${++n}`, toolUseId: `t${n}`, seq: 0, timestamp, project: DIR, kind,
+    prNumber: null, repo: DIR, quote: kind, markersVersion: PIPELINE_MARKERS_VERSION, ...over,
+  } as Parameters<SqliteStore["upsertPipelineEvent"]>[0]);
+const merge = (sessionId: string, at: string, pr: number, over: Record<string, unknown> = {}) => {
+  const call = { prNumber: pr, toolUseId: `m-${sessionId}-${pr}`, ...over };
+  put("merge-cmd", sessionId, at, { quote: `gh pr merge ${pr} --squash`, ...call });
+  put("merge-ok", sessionId, at, { quote: "MERGED", ...call });
+};
+const confirm = (sha: string, subject: string, mergedAt: string, over: Record<string, unknown> = {}) =>
+  s.upsertMergeConfirm({ project: DIR, prNumber: 13, sha, subject, confirmedAt: DEC_MERGED, mergedAt, ...over });
+const stored = () => s.db.query("SELECT sha, merged_at AS at, merged_at_approx AS approx FROM merge_confirm").get();
+const rows = (sinceIso: string, untilIso?: string) =>
+  buildPipelineLedger({
+    ...s.pipelineLedgerInput(sinceIso, { repoPaths, repoUrls, ...(untilIso ? { untilIso } : {}) }),
+    sinceIso, ...(untilIso ? { untilIso } : {}),
+  }).merges.map((m) => ({ repo: m.repo, pr: m.prNumber, at: m.windowAt, sid: m.sessionId, state: m.state, unresolved: m.repoKeyUnresolved }));
+
+describe("the keyer", () => {
+  const key = formerRepoKeyer(former)!;
+  test("a path key in the checkout is the old repo before the move and itself from it on", () => {
+    expect(key(DIR, "2026-12-18T17:20:03.999Z")).toBe(OLD);
+    expect(key(DIR, "2026-12-18T17:20:04.000Z")).toBe(DIR);
+    expect(key(`${DIR}/.claude/worktrees/x`, JUL)).toBe(OLD);
+    expect(key(`${DIR}-wt-fix`, JUL)).toBe(OLD);
+  });
+  test("another checkout, a slug, and a key with no time are never re-read", () => {
+    for (const k of ["/w/other", "/x/meter", NEW, OLD]) expect(key(k, JUL)).toBe(k);
+    expect(key(DIR, null)).toBe(DIR);
+    expect(formerRepoKeyer(undefined)).toBeUndefined();
+    expect(formerRepoKeyer({})).toBeUndefined();
+  });
+});
+
+describe("one number in both repos", () => {
+  beforeEach(() => {
+    merge("july", JUL, 13);
+    merge("dec", DEC, 13, { repo: NEW });
+    confirm("new13", "Scoped briefs (#13)", DEC_MERGED);
+  });
+
+  test("each window holds its own merge, under its own repo", () => {
+    expect(rows("2026-12-22T00:00:00.000Z")).toEqual([{ repo: DIR, pr: 13, at: DEC_MERGED, sid: "dec", state: "merged", unresolved: false }]);
+    expect(rows("2026-07-01T00:00:00.000Z", "2026-08-01T00:00:00.000Z").map((r) => [r.repo, r.sid, r.at])).toEqual([[OLD, "july", JUL]]);
+  });
+
+  test("an old confirmation stays with the old repo's merge", () => {
+    merge("july", "2026-07-17T10:00:00.000Z", 14);
+    s.upsertMergeConfirm({ project: DIR, prNumber: 14, sha: "old14", subject: "Stats (#14)", confirmedAt: DEC, mergedAt: "2026-07-17T10:00:05.000Z" });
+    expect(s.mergesForSessions(["july"], aliases).find((r) => r.prNumber === 14)?.subject).toBe("Stats (#14)");
+    expect(rows("2026-07-01T00:00:00.000Z", "2026-08-01T00:00:00.000Z")).toContainEqual({
+      repo: OLD, pr: 14, at: "2026-07-17T10:00:05.000Z", sid: "july", state: "merged", unresolved: false,
+    });
+  });
+
+  test("/api/merges' rows, and the refresher's lists, split the same way", () => {
+    const got = s.mergesForSessions(["july", "dec"], aliases).map((r) => [r.sessionId, r.repo, r.subject]);
+    expect(got).toEqual([["july", OLD, null], ["dec", DIR, "Scoped briefs (#13)"]]);
+    expect(s.pipelineRepoKeys("2026-01-01T00:00:00.000Z", aliases)).toEqual([DIR, OLD]);
+    expect(s.pipelineMergedPrs("2026-01-01T00:00:00.000Z", aliases)).toEqual([{ repo: DIR, prNumber: 13 }, { repo: OLD, prNumber: 13 }]);
+    // A composed message of the old repo is asked about there, though the new #13 is confirmed.
+    put("squash-composed", "aug", "2026-08-01T00:00:00.000Z", { prNumber: 30, quote: "Pace (#30)" });
+    s.upsertMergeConfirm({ project: DIR, prNumber: 30, sha: "n30", subject: "New (#30)", confirmedAt: DEC, mergedAt: DEC_MERGED });
+    // ...and one the old repo's own confirmation answers is not.
+    put("squash-composed", "aug", "2026-08-01T00:00:00.000Z", { prNumber: 31, quote: "Hosts (#31)" });
+    s.upsertMergeConfirm({ project: DIR, prNumber: 31, sha: "o31", subject: "Hosts (#31)", confirmedAt: DEC, mergedAt: "2026-08-01T00:01:00.000Z" });
+    expect(s.pipelineUnconfirmedPrs("2026-01-01T00:00:00.000Z", aliases)).toEqual([{ repo: OLD, prNumber: 30 }]);
+  });
+
+  test("a closing gate that names no repo still reaches the old session's merges", () => {
+    merge("july", "2026-07-17T10:00:00.000Z", 14);
+    put("campaign-skill", "july", "2026-07-17T09:00:00.000Z");
+    put("gate-closing", "july", "2026-07-17T14:00:00.000Z", {
+      toolUseId: "", // stated in prose
+      quote: "Closing gate: #13 reviewed by code-reviewer, empirical; #14 reviewed by code-reviewer, empirical.",
+    });
+    const sinceIso = "2026-07-01T00:00:00.000Z";
+    const led = buildPipelineLedger({ ...s.pipelineLedgerInput(sinceIso, { repoPaths, repoUrls }), sinceIso });
+    expect(led.merges.filter((m) => m.sessionId === "july").map((m) => m.gatedBy)).toEqual(["closing-enumerated", "closing-enumerated"]);
+  });
+});
+
+describe("a reused number's date", () => {
+  test("another PR's squash replaces the old PR's GitHub time", () => {
+    confirm("old13", "Weekly window (#13)", JUL_MERGED, { source: "gh" });
+    confirm("new13", "Scoped briefs (#13)", DEC_MERGED, { mergedAtApprox: true });
+    expect(stored()).toEqual({ sha: "new13", at: DEC_MERGED, approx: 1 });
+  });
+  test("the same PR's rewritten commit, a reworded one within the day, and an older one do not", () => {
+    confirm("a", "Weekly window (#13)", JUL_MERGED, { source: "gh" });
+    confirm("b", "Weekly window (#13)", DEC_MERGED, { mergedAtApprox: true });
+    confirm("c", "Weekly window, reworded (#13)", "2026-07-18T09:58:29.000Z", { mergedAtApprox: true });
+    confirm("d", "Something else (#13)", "2026-05-01T00:00:00.000Z", { mergedAtApprox: true });
+    confirm("e", "No date at all (#13)", null as unknown as string);
+    expect(stored()).toEqual({ sha: "e", at: JUL_MERGED, approx: 0 });
+  });
+});
+
+describe("the config", () => {
+  const cfg = (over: object) => parseConfig(JSON.stringify({ remotes: [], ...over }));
+  test("is read, and a trailing slash on the path is dropped", () => {
+    expect(cfg({ formerRepos: { [`${DIR}/`]: { slug: OLD, until: UNTIL } } }).formerRepos).toEqual({ [DIR]: { slug: OLD, until: UNTIL } });
+    expect(cfg({}).formerRepos).toBeUndefined();
+  });
+  test.each([
+    ["a relative key", { meter: { slug: OLD, until: UNTIL } }, /absolute checkout path/],
+    ["a URL for a slug", { [DIR]: { slug: "https://github.com/a/b", until: UNTIL } }, /owner\/repo/],
+    ["a time with no offset", { [DIR]: { slug: OLD, until: "2026-12-18T17:20:04" } }, /with an offset/],
+    ["no time", { [DIR]: { slug: OLD } }, /with an offset/],
+    ["null", { [DIR]: null }, /owner\/repo/],
+  ])("refuses %s", (_, formerRepos, message) => {
+    expect(() => cfg({ formerRepos })).toThrow(message);
+  });
+  test("refuses a slug repoPaths folds back onto the checkout, in any casing", () => {
+    expect(() => cfg({ repoPaths: { "Acme/Old-Meter": DIR }, formerRepos: former })).toThrow(/also a config\.repoPaths key/);
+  });
+  test("drops a derived alias for the former slug", () => {
+    const base = { ...cfg({ formerRepos: former }), localRoot: dir };
+    const got = withDerivedRepoPaths(base, { cwds: [], exported: [{ slug: OLD, path: DIR }, { slug: "acme/other", path: "/w/other" }] });
+    expect(Object.keys(got.repoPaths!)).not.toContain(OLD);
+    expect(got.repoPaths!["acme/other"]).toBe("/w/other");
+  });
+});

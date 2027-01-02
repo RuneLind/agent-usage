@@ -2574,8 +2574,11 @@ What the events MEAN together is derived, not stored — see
   GitHub's time when its merge commit is the row's sha or corroborates the
   committer date within 2 h (`ghDateTakes`). A row GitHub answered but cannot
   date is held a week; a rate limit, auth or network failure stops the half
-  at once. No re-read, of any sha, replaces GitHub's time with a committer
-  date or NULL.
+  at once. A re-read replaces GitHub's time with a committer date in one case:
+  another sha under another subject, committed more than a day later, is the
+  same number used again by the repo its checkout moved to (`formerRepos`,
+  `docs/cross-machine.md`). Otherwise no re-read, of any sha, replaces it with a
+  committer date or NULL.
   `confirmed_at` is when the scrape ran. Rows stored before the migration
   are dated by `make backfill-merged-at` (`scripts/backfill-merged-at.ts`:
   the export, the committer date, stored head asks that corroborate it, then
