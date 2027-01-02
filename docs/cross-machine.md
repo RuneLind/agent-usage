@@ -274,13 +274,16 @@ cp claude-usage.example.json claude-usage.json
      every machine that exports confirmations too. A `repoPaths` key left for
      the old slug is refused at load. Give the old slug a `repoUrls` entry of its
      own (`"RuneLind/old-muninn": "RuneLind/old-muninn"`), so its PRs still link.
-  2. `make backup`, then `make rekey-former-repos` prints how many stored rows
-     from before `until` get the old slug as their key, and `ARGS=--write`
-     applies it. A confirmation goes by its `merged_at`, so correct a new PR
-     that holds an old date first. `make rebuild-pipeline` runs it again,
-     because a rebuild extracts the rows anew under the checkout path.
-  3. Restart serve: the confirmation refresh now reads the checkout's `git log`
-     from `until` on, so an old `(#41)` commit cannot confirm the new #41.
+  2. `make backup`, then restart serve on the new config. The confirmation
+     refresh now reads the checkout's `git log` from `until` on, so an old
+     `(#41)` commit cannot confirm the new #41. Restart BEFORE step 3: a serve
+     without the entry files the old commits under the checkout again.
+  3. `make rekey-former-repos` prints the plan, and `ARGS=--write` applies it.
+     The stored rows from before `until` get the old slug as their key. A new PR
+     that took an old PR's date gets its commit's date instead, until the
+     refresh has asked GitHub for the exact one. `make rebuild-pipeline` runs
+     this step itself, because a rebuild extracts the rows anew under the
+     checkout path.
 
   The old rows read `repoKeyUnresolved`, as every slug with no checkout does.
 - `repoUrls` (optional) — repo key → the GitHub **`owner/repo`** its PRs live

@@ -892,9 +892,9 @@ export interface RefreshOptions {
   repos: string[];
   repoPaths: RepoPaths;
   /** Only commits at or after this instant are read. */
+  sinceIso: string;
   /** `cfg.formerRepos`: a moved checkout's `git log` is read from the move on. */
   formerRepos?: FormerRepos;
-  sinceIso: string;
   runGit?: GitRunner;
   now?: () => number;
   /** `config.repoUrls`, for `ghSlugFor` (v19). */

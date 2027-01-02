@@ -55,6 +55,20 @@ const merge = (sessionId: string, at: string, pr: number, over: Record<string, u
 };
 const confirm = (prNumber: number, sha: string, mergedAt: string | undefined, over: Record<string, unknown> = {}) =>
   s.upsertMergeConfirm({ project: DIR, prNumber, sha, subject: `${sha} (#${prNumber})`, confirmedAt: DEC_MERGED, mergedAt, ...over });
+/** A git repository with these commits on `main`, as [subject, committer date]. */
+const gitRepo = (commits: [string, string][]) => {
+  const repo = join(dir, "meter");
+  mkdirSync(repo);
+  const git = (args: string[], date?: string) => {
+    const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", repo, ...args], {
+      env: { ...process.env, ...(date ? { GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date } : {}) },
+    });
+    if (!r.success) throw new Error(r.stderr.toString());
+  };
+  git(["init", "-q", "-b", "main"]);
+  for (const [subject, date] of commits) git(["commit", "-q", "--allow-empty", "-m", subject], date);
+  return repo;
+};
 /** A connection of its own, as the script has. */
 const withDb = <T>(f: (db: Database) => T): T => {
   const db = new Database(path);
@@ -110,6 +124,17 @@ describe("the rekey", () => {
     expect(withDb((db) => rekeyFormerRepo(db, DIR, { slug: OLD, until: "2026-12-18T18:20:04+01:00" })).eventRepo).toBe(1);
   });
 
+  test("moves a worktree's rows with the checkout's, and leaves a sibling checkout's", () => {
+    merge("wt", JUL, 318, { repo: `${DIR}-wt-fix` });
+    merge("bench", JUL, 5, { project: "/w/meter-bench", repo: "/w/meter-bench" });
+    rekey();
+    expect(ledger("2026-07-01T00:00:00.000Z", "2026-08-01T00:00:00.000Z").map((r) => `${r[0]}#${r[1]}`).sort()).toEqual(["/w/meter-bench#5", `${OLD}#318`]);
+  });
+  test("knows the checkout's worktree when no merge ran in the checkout itself", () => {
+    merge("wt", JUL, 318, { project: "/w/wiki", repo: `${DIR}-wt-fix` });
+    expect(rekey().eventRepo).toBe(2);
+  });
+
   test("leaves other checkouts, a repo the command named, and a confirmation with no merge time", () => {
     merge("july", JUL, 2, { repo: "/w/notes" });
     merge("bench", JUL, 5, { project: "/w/meter-bench", repo: "/w/meter-bench" });
@@ -127,24 +152,49 @@ describe("the rekey", () => {
 });
 
 describe("the script", () => {
-  const run = (cfg: object, ...args: string[]) => {
+  const run = async (cfg: object, ...args: string[]) => {
     writeFileSync(join(dir, "c.json"), JSON.stringify({ remotes: [], ...cfg }));
     const out: string[] = [];
-    return { code: rekeyMain(["--config", join(dir, "c.json"), ...args], (l) => out.push(l)), out };
+    return { code: await rekeyMain(["--config", join(dir, "c.json"), ...args], (l) => out.push(l)), out };
   };
-  test("prints the plan, and changes rows only with --write", () => {
-    confirm(14, "old14", JUL_MERGED);
-    const cfg = { db: path, formerRepos: { [DIR]: FORMER } };
-    const line = `${DIR} → ${OLD}, before ${UNTIL}: 0 event repos, 0 event projects, 1 confirmations`;
-    expect(run(cfg)).toEqual({ code: 0, out: [line, "plan only: pass --write to apply"] });
-    expect(confirms()).toEqual([[DIR, 14, "old14"]]);
-    expect(run(cfg, "--write")).toEqual({ code: 0, out: [line, "written"] });
+  test("prints the plan, and changes rows only with --write", async () => {
+    const repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
+    confirm(14, "old14", JUL_MERGED, { project: repo });
+    const cfg = { db: path, formerRepos: { [repo]: FORMER } };
+    const line = `${repo} → ${OLD}, before ${UNTIL}: 0 event repos, 0 event projects, 1 confirmations; 0 redated from its commit`;
+    expect(await run(cfg)).toEqual({ code: 0, out: [line, "plan only: pass --write to apply"] });
+    expect(confirms()).toEqual([[repo, 14, "old14"]]);
+    expect(await run(cfg, "--write")).toEqual({ code: 0, out: [line, "written"] });
     expect(confirms()).toEqual([[OLD, 14, "old14"]]);
   });
-  test("does nothing with no entry, and refuses an unknown argument or a missing database", () => {
-    expect(run({ db: path })).toEqual({ code: 0, out: ["no formerRepos in the config: nothing to rekey"] });
-    expect(run({ db: path }, "--wirte").code).toBe(2);
-    expect(run({ formerRepos: { [DIR]: FORMER } }, "--db", join(dir, "none.db")).code).toBe(2);
+  test("gives a new PR that holds an old date its commit's date, and keeps it with the checkout", async () => {
+    const repo = gitRepo([["New gate (#13)", "2026-12-23T20:55:54Z"]]);
+    const sha = Bun.spawnSync(["git", "-C", repo, "rev-parse", "HEAD"]).stdout.toString().trim();
+    confirm(13, sha, JUL_MERGED, { project: repo });
+    confirm(14, "old14", JUL_MERGED, { project: repo });
+    // A second path of the checkout (`repoPaths`) moves too.
+    merge("home", JUL, 7, { project: "/home/v/meter", repo: "/home/v/meter" });
+    const cfg = { db: path, repoPaths: { "/home/v/meter": repo }, formerRepos: { [repo]: FORMER } };
+    const got = await run(cfg, "--write");
+    expect(got.out[0]).toContain(": 2 event repos, 2 event projects, ");
+    expect(got.out[0]).toContain("1 confirmations; 1 redated from its commit (#13)");
+    expect(withDb((db) => db.query("SELECT project, pr_number, merged_at, merged_at_approx FROM merge_confirm ORDER BY pr_number").values())).toEqual([
+      [repo, 13, "2026-12-23T20:55:54.000Z", 1], [OLD, 14, JUL_MERGED, 0],
+    ]);
+    // ...and a date GitHub gave it is left alone.
+    withDb((db) => db.exec("UPDATE merge_confirm SET merged_at = '2026-12-23T20:55:55.000Z', merged_at_approx = 0 WHERE pr_number = 13"));
+    expect((await run(cfg, "--write")).out[0]).toContain("; 0 redated");
+  });
+  test("refuses when the checkout's git log cannot be read", async () => {
+    confirm(14, "old14", JUL_MERGED);
+    const got = await run({ db: path, formerRepos: { [DIR]: FORMER } }, "--write");
+    expect(got.code).toBe(1);
+    expect(confirms()).toEqual([[DIR, 14, "old14"]]);
+  });
+  test("does nothing with no entry, and refuses an unknown argument or a missing database", async () => {
+    expect(await run({ db: path })).toEqual({ code: 0, out: ["no formerRepos in the config: nothing to rekey"] });
+    expect((await run({ db: path }, "--wirte")).code).toBe(2);
+    expect((await run({ formerRepos: { [DIR]: FORMER } }, "--db", join(dir, "none.db"))).code).toBe(2);
   });
 });
 
@@ -153,17 +203,7 @@ describe("the confirmation refresh of a moved checkout reads only the new repo's
   let repo: string;
   let config: Record<string, unknown>;
   beforeEach(() => {
-    repo = join(dir, "meter");
-    mkdirSync(repo);
-    const git = (args: string[], date?: string) => {
-      const r = Bun.spawnSync(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-C", repo, ...args], {
-        env: { ...process.env, ...(date ? { GIT_COMMITTER_DATE: date, GIT_AUTHOR_DATE: date } : {}) },
-      });
-      if (!r.success) throw new Error(r.stderr.toString());
-    };
-    git(["init", "-q", "-b", "main"]);
-    git(["commit", "-q", "--allow-empty", "-m", "Old window (#41)"], at(20));
-    git(["commit", "-q", "--allow-empty", "-m", "New gate (#2)"], at(5));
+    repo = gitRepo([["Old window (#41)", at(20)], ["New gate (#2)", at(5)]]);
     merge("now", at(1), 41, { project: repo, repo });
     config = { formerRepos: { [repo]: { slug: OLD, until: at(10) } }, repoPaths: { [NEW]: repo } };
   });
