@@ -4,15 +4,17 @@
 //   make backup && make rekey-former-repos              # prints the plan
 //   make rekey-former-repos ARGS=--write                # applies it
 //
-// Restart serve on the new entry first: a serve without it would confirm the old
-// commits under the checkout again. A pipeline backfill runs this itself, because
-// it stores the old rows it adds under the checkout path.
+// Run it with serve stopped: a serve without the entry would confirm the old
+// commits under the checkout again, and one with it would ask GitHub for new PRs
+// with the old numbers. A pipeline backfill runs this itself, because it stores
+// the old rows it adds under the checkout path.
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { loadConfig, type SyncConfig } from "../src/config";
-import { redateNewConfirmations, rekeyFormerRepo } from "../src/former-repos";
+import { rekeyFormerRepo } from "../src/former-repos";
 import { type GitCommit, parseGitLog, spawnGitLog } from "../src/merge-confirm";
 import { repoAliasMap } from "../src/pipeline-ledger";
+import { withDerivedRepoPaths } from "../src/repo-derive";
 
 const USAGE = "usage: rekey-former-repos.ts --config <file> [--db <file>] [--write]";
 
@@ -35,14 +37,13 @@ export async function rekeyAll(
   try {
     handle.exec("PRAGMA busy_timeout = 30000; BEGIN IMMEDIATE");
     for (const [checkout, f] of former) {
-      const redated = redateNewConfirmations(handle, checkout, f, logs.get(checkout)!);
-      const n = rekeyFormerRepo(handle, checkout, f, repoAliasMap(cfg.repoPaths));
+      const n = rekeyFormerRepo(handle, checkout, f, repoAliasMap(cfg.repoPaths), logs.get(checkout)!);
       log(
         `${checkout} → ${f.slug}, before ${f.until}: ${n.eventRepo} event repos, ${n.eventProject} event projects, ` +
           `${n.confirmations} confirmations` +
           (n.dropped ? ` (${n.dropped} dropped: both keys had one)` : "") +
-          `; ${redated.length} redated from its commit` +
-          (redated.length ? ` (${redated.map((p) => `#${p}`).join(", ")})` : ""),
+          `; ${n.redated.length} redated from its commit` +
+          (n.redated.length ? ` (${n.redated.map((p) => `#${p}`).join(", ")})` : ""),
       );
     }
     handle.exec(write ? "COMMIT" : "ROLLBACK");
@@ -63,7 +64,8 @@ export async function main(argv: string[], log: (line: string) => void = console
     else return log(`unknown argument ${argv[i]}\n${USAGE}`), 2;
   }
   if (!config) return log(USAGE), 2;
-  const cfg = loadConfig(config);
+  // The repo keys as serve and the backfills fold them.
+  const cfg = withDerivedRepoPaths(loadConfig(config));
   if (!cfg?.formerRepos) return log("no formerRepos in the config: nothing to rekey"), 0;
   const path = db ?? cfg.db;
   if (!path || !existsSync(path)) return log(`no database at ${path}`), 2;

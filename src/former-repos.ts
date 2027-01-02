@@ -32,6 +32,8 @@ export interface RekeyCounts {
   confirmations: number;
   /** Confirmations deleted, because both keys had one for the PR. */
   dropped: number;
+  /** The new PRs whose confirmation got its commit's date. */
+  redated: number[];
 }
 
 /**
@@ -59,15 +61,28 @@ const dateRank = (row: string) =>
  * confirmation goes by its merge time; one with none is left. Where the old key has
  * one for the PR too, the better dated of the two stays. A second run changes
  * nothing. The caller owns the transaction.
+ *
+ * A new PR can hold the date of the old PR with its number. `commits` are the
+ * checkout's from after the move: a confirmation of one of them that is dated
+ * before the move gets its commit's date, and so stays. That date is approximate
+ * (`merged_at_approx`), so the refresh asks GitHub for the exact one.
  */
 export function rekeyFormerRepo(
   db: Database,
   path: string,
   { slug, until }: FormerRepo,
   aliases: Map<string, string> = new Map(),
+  commits: readonly GitCommit[] = [],
 ): RekeyCounts {
-  const counts: RekeyCounts = { eventRepo: 0, eventProject: 0, confirmations: 0, dropped: 0 };
+  const counts: RekeyCounts = { eventRepo: 0, eventProject: 0, confirmations: 0, dropped: 0, redated: [] };
+  const redate = db.query(
+    `UPDATE merge_confirm SET merged_at = ?1, merged_at_approx = 1
+      WHERE project = ?2 AND sha = ?3 AND julianday(merged_at) < julianday(?4) RETURNING pr_number`,
+  );
   for (const key of checkoutKeys(db, path, aliases)) {
+    for (const c of commits) {
+      if (c.committedAt) counts.redated.push(...(redate.values(c.committedAt, key, c.sha, until) as [number][]).map(([n]) => n));
+    }
     const move = (table: string, column: string, time: string, or = "") =>
       db
         .query(`UPDATE ${or} ${table} SET ${column} = ?1 WHERE ${column} = ?2 AND julianday(${time}) < julianday(?3)`)
@@ -86,27 +101,6 @@ export function rekeyFormerRepo(
       .query("DELETE FROM merge_confirm WHERE project = ?1 AND julianday(merged_at) < julianday(?2)")
       .run(key, until).changes;
   }
+  counts.redated.sort((a, b) => a - b);
   return counts;
-}
-
-/**
- * Give a confirmation that holds a commit from after the move, and a date from
- * before it, its commit's date: the new PR took the date of the old PR with its
- * number. Approximate (`merged_at_approx`), so the refresh asks GitHub for the
- * exact one. Returns the PR numbers.
- */
-export function redateNewConfirmations(
-  db: Database,
-  path: string,
-  { until }: FormerRepo,
-  commits: readonly GitCommit[],
-): number[] {
-  const set = db.query(
-    `UPDATE merge_confirm SET merged_at = ?1, merged_at_approx = 1
-      WHERE project = ?2 AND sha = ?3 AND julianday(merged_at) < julianday(?4) RETURNING pr_number`,
-  );
-  return commits
-    .flatMap((c) => (c.committedAt ? (set.values(c.committedAt, path, c.sha, until) as [number][]) : []))
-    .map(([n]) => n)
-    .sort((a, b) => a - b);
 }

@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main as rekeyMain } from "../scripts/rekey-former-repos";
 import { parseConfig } from "../src/config";
+import { CONFIRM_EXPORT_FILE } from "../src/confirm-export";
 import { rekeyFormerRepo } from "../src/former-repos";
 import { MergeConfirmRefresher } from "../src/merge-confirm";
 import { buildPipelineLedger, repoAliasMap } from "../src/pipeline-ledger";
@@ -98,7 +99,7 @@ describe("the rekey", () => {
     // Before: the December confirmation dates the July merge too.
     expect(ledger("2026-07-01T00:00:00.000Z", "2026-08-01T00:00:00.000Z").map((r) => r[1])).toEqual([14]);
 
-    expect(rekey()).toEqual({ eventRepo: 5, eventProject: 5, confirmations: 1, dropped: 0 });
+    expect(rekey()).toEqual({ eventRepo: 5, eventProject: 5, confirmations: 1, dropped: 0, redated: [] });
     expect(ledger("2026-07-01T00:00:00.000Z", "2026-08-01T00:00:00.000Z")).toEqual([
       [OLD, 14, "july", "2026-07-17T10:00:05.000Z", "closing-enumerated"],
       [OLD, 13, "july", JUL, "closing-enumerated"],
@@ -113,9 +114,9 @@ describe("the rekey", () => {
     put("merge-cmd", "b", "2026-12-18T17:20:04.000Z", { prNumber: 2 });
     confirm(1, "c1", "2026-12-18T17:20:03.999Z");
     confirm(2, "c2", "2026-12-18T17:20:04.000Z");
-    expect(rekey()).toEqual({ eventRepo: 1, eventProject: 1, confirmations: 1, dropped: 0 });
+    expect(rekey()).toEqual({ eventRepo: 1, eventProject: 1, confirmations: 1, dropped: 0, redated: [] });
     expect(confirms()).toEqual([[OLD, 1, "c1"], [DIR, 2, "c2"]]);
-    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 0, confirmations: 0, dropped: 0 });
+    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 0, confirmations: 0, dropped: 0, redated: [] });
   });
 
   test("reads an offset in `until`", () => {
@@ -139,7 +140,7 @@ describe("the rekey", () => {
     merge("july", JUL, 2, { repo: "/w/notes" });
     merge("bench", JUL, 5, { project: "/w/meter-bench", repo: "/w/meter-bench" });
     confirm(7, "undated", undefined);
-    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 2, confirmations: 0, dropped: 0 });
+    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 2, confirmations: 0, dropped: 0, redated: [] });
     expect(confirms()).toEqual([[DIR, 7, "undated"]]);
   });
 
@@ -157,14 +158,14 @@ describe("the rekey", () => {
     confirm(5, "old5", undefined, { project: OLD });
     confirm(6, "old6", undefined, { project: OLD });
     confirm(6, "new6", DEC_MERGED);
-    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 0, confirmations: 2, dropped: 4 });
+    expect(rekey()).toEqual({ eventRepo: 0, eventProject: 0, confirmations: 2, dropped: 4, redated: [] });
     expect(confirms()).toEqual([[OLD, 1, "old1"], [OLD, 2, "old2"], [OLD, 3, "git3"], [OLD, 4, "git4"], [OLD, 5, "old5"], [DIR, 6, "new6"], [OLD, 6, "old6"]]);
   });
 });
 
 describe("the script", () => {
   const run = async (cfg: object, ...args: string[]) => {
-    writeFileSync(join(dir, "c.json"), JSON.stringify({ remotes: [], ...cfg }));
+    writeFileSync(join(dir, "c.json"), JSON.stringify({ remotes: [], localRoot: join(dir, "trees"), ...cfg }));
     const out: string[] = [];
     return { code: await rekeyMain(["--config", join(dir, "c.json"), ...args], (l) => out.push(l)), out };
   };
@@ -195,6 +196,27 @@ describe("the script", () => {
     // ...and a date GitHub gave it is left alone.
     withDb((db) => db.exec("UPDATE merge_confirm SET merged_at = '2026-12-23T20:55:55.000Z', merged_at_approx = 0 WHERE pr_number = 13"));
     expect((await run(cfg, "--write")).out[0]).toContain("; 0 redated");
+  });
+  test("folds as the ledger does, with the checkouts an export names", async () => {
+    const repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
+    merge("alias", JUL, 7, { project: "/Users/v/meter", repo: "/Users/v/meter" });
+    merge("bench", JUL, 5, { project: "/w/wiki", repo: `${repo}-bench` });
+    const host = join(dir, "remote");
+    mkdirSync(host);
+    writeFileSync(join(host, CONFIRM_EXPORT_FILE), JSON.stringify({
+      generatedAt: DEC, repos: {}, paths: [{ slug: NEW, path: "/Users/v/meter" }, { slug: "acme/bench", path: `${repo}-bench` }],
+    }));
+    const cfg = { db: path, remotes: [{ host: "macpro", sshTarget: "none", root: host }], repoPaths: { [NEW]: repo }, formerRepos: { [repo]: FORMER } };
+    await run(cfg, "--write");
+    expect(withDb((db) => db.query("SELECT DISTINCT pr_number, repo FROM pipeline_event ORDER BY 1").values())).toEqual([[5, `${repo}-bench`], [7, OLD]]);
+  });
+  test("corrects a new PR's old date under a second path of the checkout too", async () => {
+    const repo = gitRepo([["New gate (#13)", "2026-12-23T20:55:54Z"]]);
+    const sha = Bun.spawnSync(["git", "-C", repo, "rev-parse", "HEAD"]).stdout.toString().trim();
+    confirm(13, sha, JUL_MERGED, { project: "/home/v/meter" });
+    const got = await run({ db: path, repoPaths: { "/home/v/meter": repo }, formerRepos: { [repo]: FORMER } }, "--write");
+    expect(got.out[0]).toContain(": 0 event repos, 0 event projects, 0 confirmations; 1 redated from its commit (#13)");
+    expect(confirms()).toEqual([["/home/v/meter", 13, sha]]);
   });
   test("says in the plan how many confirmations it will drop", async () => {
     const repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
