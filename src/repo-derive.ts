@@ -32,6 +32,7 @@ import { readRemoteConfirmExports } from "./confirm-export";
 import { isApiRequestLine } from "./parse";
 import { normalizeProject } from "./project";
 import { gitProjectRoot } from "./projectroot";
+import { withoutFormerSlugs } from "./former-repos";
 
 const SLUG_RE = /^[\w.-]+\/[\w.-]+$/;
 
@@ -285,5 +286,8 @@ export function withDerivedRepoPaths<T extends SyncConfig | null>(
     opts.exported ??
     readRemoteConfirmExports(cfg.remotes.map((r) => ({ host: r.host, dir: remoteRootDir(r) }))).paths ??
     [];
-  return { ...cfg, repoPaths: mergeRepoPaths(cfg.repoPaths, derivedRepoPaths(local, exported)) };
+  return {
+    ...cfg,
+    repoPaths: withoutFormerSlugs(mergeRepoPaths(cfg.repoPaths, derivedRepoPaths(local, exported)), cfg.formerRepos),
+  };
 }

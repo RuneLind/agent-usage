@@ -795,6 +795,14 @@ rebuild-pipeline: assert-service-mgr ## Stop serve, `make backup`, backfill-pipe
 	$(MAKE) --no-print-directory backup DB=$(DB) && \
 	$(BUN) run $(REPO)/scripts/backfill-pipeline.ts --config $(REPO)/claude-usage.json --db $(DB) --force --rebuild $(ARGS)
 
+# A checkout that moved to another GitHub repo (`formerRepos` in the config):
+# give its rows from before the move the old repo's key. Once per new entry; the
+# pipeline backfills above run it themselves. A second run changes nothing.
+.PHONY: rekey-former-repos
+rekey-former-repos: ## Give a moved checkout's old ledger rows the old repo's key (`make backup` first; prints the plan, ARGS=--write applies it)
+	$(require-bun)
+	@$(BUN) run $(REPO)/scripts/rekey-former-repos.ts --config $(REPO)/claude-usage.json --db $(DB) $(ARGS)
+
 # The one-shot session-provenance backfill: same kind of thing a third time, and
 # the same `--config` reason — the host label per root, plus the opencode
 # database and ITS host label, which only a config can name.

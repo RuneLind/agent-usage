@@ -20,6 +20,7 @@ import {
   isProvider,
   PROVIDERS,
 } from "./providers";
+import type { FormerRepo } from "./former-repos";
 import { parseAuthority } from "./hostcheck";
 import type { RootConfig } from "./scan";
 import { shortHostname } from "./store";
@@ -390,6 +391,20 @@ export interface SyncConfig {
    * else's repository is worse than no link on a page that audits merges.
    */
   repoUrls?: Record<string, string>;
+  /**
+   * A checkout that moved to another GitHub repo, keyed by its path:
+   *
+   *   "formerRepos": {
+   *     "/Users/rune/source/private/muninn": { "slug": "RuneLind/old-muninn", "until": "2026-12-18T17:20:04Z" }
+   *   }
+   *
+   * The new repo numbers its PRs from 1 again, so the old repo's #13 and its own
+   * are one ledger key. `make rekey-former-repos` gives the rows from before
+   * `until` the key `slug`, and the confirmation refresh reads the checkout's
+   * `git log` from `until` on. `slug` must not be a `repoPaths` key: that would
+   * fold it back onto the checkout.
+   */
+  formerRepos?: Record<string, FormerRepo>;
   /**
    * Merge confirmation: the GitHub owners this host's `gh pr view` path
    * may ask about, case-insensitive — e.g. `["RuneLind"]` on a host whose `gh`
@@ -845,6 +860,33 @@ export function parseConfig(text: string): SyncConfig {
     }
   }
 
+  let formerRepos: Record<string, FormerRepo> | undefined;
+  if (o.formerRepos !== undefined) {
+    if (!o.formerRepos || typeof o.formerRepos !== "object" || Array.isArray(o.formerRepos)) {
+      throw new Error("config.formerRepos must be an object");
+    }
+    formerRepos = Object.create(null) as Record<string, FormerRepo>;
+    for (const [k, v] of Object.entries(o.formerRepos as Record<string, unknown>)) {
+      const { slug, until } = (v ?? {}) as Record<string, unknown>;
+      if (!k.startsWith("/")) throw new Error(`config.formerRepos["${k}"]: the key must be an absolute checkout path`);
+      if (typeof slug !== "string" || !/^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(slug)) {
+        throw new Error(`config.formerRepos["${k}"].slug must be a GitHub "owner/repo" coordinate`);
+      }
+      // An offset is required: a bare date-time is read in the host's own zone.
+      const day = typeof until === "string" ? /^(\d{4}-\d\d-\d\d)T[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.exec(until)?.[1] : undefined;
+      const iso = (t: string) => (Number.isNaN(Date.parse(t)) ? "" : new Date(t).toISOString());
+      const utc = day ? iso(until as string) : "";
+      // `Date` rolls Feb 31 over to March, and writes a year past 9999 as SQLite cannot read it.
+      if (!/^\d{4}-/.test(utc) || !iso(`${day}T00:00Z`).startsWith(day!)) {
+        throw new Error(`config.formerRepos["${k}"].until must be an ISO time with an offset (e.g. "2026-12-18T17:20:04Z")`);
+      }
+      if (Object.keys(repoPaths ?? {}).some((p) => p.toLowerCase() === slug.toLowerCase())) {
+        throw new Error(`config.formerRepos["${k}"].slug "${slug}" is also a config.repoPaths key: remove it there`);
+      }
+      formerRepos[k.replace(/\/+$/, "")] = { slug, until: utc };
+    }
+  }
+
   let hiddenProviders: string[] | undefined;
   if (o.hiddenProviders !== undefined) {
     const v = o.hiddenProviders;
@@ -1002,6 +1044,7 @@ export function parseConfig(text: string): SyncConfig {
     notifyCommand,
     repoPaths,
     repoUrls,
+    ...(formerRepos ? { formerRepos } : {}),
     ...(ghConfirmOwners ? { ghConfirmOwners } : {}),
     ...(confirmExportOwners ? { confirmExportOwners } : {}),
     ...(confirmExportRepos ? { confirmExportRepos } : {}),

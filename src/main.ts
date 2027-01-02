@@ -899,6 +899,7 @@ async function pipelineReport(
         // The `gh` path's inputs (v19): a repo with no checkout here is asked
         // of GitHub about these, and only these.
         repoUrls: cfg?.repoUrls,
+        ...(cfg?.formerRepos ? { formerRepos: cfg.formerRepos } : {}),
         unconfirmed: store.pipelineUnconfirmedPrs(sinceIso, repoAliasMap(cfg?.repoPaths)),
         // The head-ref half (migration 18): landed PRs, and the heads stored.
         merged: store.pipelineMergedPrs(sinceIso, repoAliasMap(cfg?.repoPaths)),
@@ -1370,6 +1371,7 @@ export async function serve(argv: string[], deps: VerbDeps = {}): Promise<void> 
     // from (see `SyncConfig.repoUrls`). Absent, every PR number is unlinked —
     // which is the common case, and never a guessed coordinate.
     repoUrls: cfg?.repoUrls,
+    ...(cfg?.formerRepos ? { formerRepos: cfg.formerRepos } : {}),
     // The owners the merge-confirm `gh` path may ask (`SyncConfig.ghConfirmOwners`).
     ...(cfg?.ghConfirmOwners ? { ghConfirmOwners: cfg.ghConfirmOwners } : {}),
     // The mimir plan directory the live strip joins against, and muninn's base

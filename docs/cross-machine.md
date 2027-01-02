@@ -257,6 +257,40 @@ cp claude-usage.example.json claude-usage.json
   `owner/repo` slugs `confirm-export` lists whatever their owner, for a repo the
   dashboard's ledger holds that this machine's `repoPaths`/`repoUrls` do not
   name (`["example-org/meadow-gizmo"]`).
+- `formerRepos` (optional) — a checkout that moved to another GitHub repo, keyed
+  by its path:
+
+  ```json
+  "formerRepos": {
+    "/Users/rune/source/private/muninn": { "slug": "RuneLind/old-muninn", "until": "2026-12-18T17:20:04Z" }
+  }
+  ```
+
+  The new repo numbers its PRs from 1 again, so its #13 and the old repo's #13
+  are one ledger key: the new merge showed the old one's date. `until` is when
+  the new repo was created, with an offset. To set it up:
+
+  1. Point the checkout's `repoPaths` and `repoUrls` entries at the new repo, on
+     every machine that exports confirmations too. A `repoPaths` key left for
+     the old slug is refused at load. Give the old slug a `repoUrls` entry of its
+     own (`"RuneLind/old-muninn": "RuneLind/old-muninn"`), so its PRs still link.
+  2. `make rekey-former-repos` prints the plan.
+  3. `make stop`, `make backup`, `make rekey-former-repos ARGS=--write`, then
+     `make start`. Serve must be stopped: one still on the old config files the
+     old commits under the checkout again, and one on the new config asks GitHub
+     for new PRs with the old numbers, and never again once the answer is that
+     there is none. From the start on, the confirmation refresh reads the
+     checkout's `git log` from `until`, so an old `(#41)` commit cannot confirm
+     the new #41.
+
+     The stored rows from before `until` get the old slug as their key. A new PR
+     that took an old PR's date gets its commit's date instead, until the
+     refresh has asked GitHub for the exact one. `make backfill-pipeline` and
+     `make rebuild-pipeline` run this step themselves, because they store the
+     old rows they add under the checkout path. An old transcript that arrives
+     late is stored that way too: run the step again after one.
+
+  The old rows read `repoKeyUnresolved`, as every slug with no checkout does.
 - `repoUrls` (optional) — repo key → the GitHub **`owner/repo`** its PRs live
   under, which is the ONLY source of PR links on the plan page (`GET /api/plans`).
 

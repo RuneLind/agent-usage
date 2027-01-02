@@ -38,9 +38,10 @@
 // disagree by the whole rest of that host's ledger. See `assertRebuildScope` for
 // what that cost when it was measured.
 //
-// RUN `make backup` FIRST when pointing this at the live DB. It only INSERTs
-// into two tables that no other feature reads yet, so it cannot lose usage
-// history — but it is a long write against the database the dashboard is
+// RUN `make backup` FIRST when pointing this at the live DB. It writes the two
+// tables, and with `formerRepos` in the config it ends by rekeying old rows in
+// `pipeline_event` and `merge_confirm` (scripts/rekey-former-repos.ts), so it
+// cannot lose usage history — but it is a long write against the database the dashboard is
 // serving, and a snapshot from before it is the difference between "undo" and
 // "restore from a week ago".
 //
@@ -82,7 +83,7 @@
 //
 // The tables carry EVENTS only. Confirming that a squash actually merged is a
 // separate step that needs the audited repos fetched on the dashboard host; it is
-// not this script's job and never writes here.
+// not this script's job.
 
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
@@ -123,6 +124,7 @@ import {
   type PendingFile,
 } from "./backfill-search";
 import { humanBytes } from "./backup-db";
+import { readFormerLogs, rekeyAll } from "./rekey-former-repos";
 
 /**
  * THE PARITY MEASUREMENT, taken 2026-08-07 over the FULL corpus — both config
@@ -730,7 +732,8 @@ export function snapshotRepoKeys(store: SqliteStore, hosts: string[]): RepoKeySn
  * Review 5 B2, REPORT ONLY: which rows came back under a different repo key.
  * Rebuild output depends on which checkouts exist: in P7's acceptance rebuild
  * 4 `squash-composed` rows moved from `meadow-e2e-tests-claude` to
- * `example-org/meadow-e2e-tests`. D6: nothing here re-keys or pins `row.repo`.
+ * `example-org/meadow-e2e-tests`. D6: this report re-keys and pins
+ * nothing.
  */
 export function repoKeyDriftLines(before: RepoKeySnapshot, after: RepoKeySnapshot, samples = 10): string[] {
   const moved: string[] = [];
@@ -863,6 +866,9 @@ async function run(): Promise<void> {
       opencodeKnownRepoTest(ocKeys.opencodeKnownRepos, store.knownRepoKeys()),
     );
 
+    // Likewise read before any write: the rekey at the end needs it.
+    const formerLogs = await readFormerLogs(cfg ?? {});
+
     let drift: { hosts: string[]; before: RepoKeySnapshot } | null = null;
     if (rebuild) {
       assertRebuildScope(args);
@@ -918,6 +924,16 @@ async function run(): Promise<void> {
       console.log(`WARNING: opencode pipeline rows not backfilled: ${opencodeRead.skipped}`);
     }
     console.log(`Database now ${humanBytes(bytes)}`);
+    // The walk stored a moved checkout's old rows under its path. Before the
+    // drift report, which would count them as moved.
+    if (cfg?.formerRepos) {
+      try {
+        rekeyAll(dbPath, cfg, formerLogs, true, console.log);
+      } catch (e) {
+        console.error(cursors.line);
+        throw new Error(`the rows are written but not rekeyed, run \`make rekey-former-repos ARGS=--write\`: ${(e as Error).message}`);
+      }
+    }
     if (drift) {
       for (const line of repoKeyDriftLines(drift.before, snapshotRepoKeys(store, drift.hosts))) console.log(line);
     }

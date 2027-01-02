@@ -45,6 +45,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import { SQUASH_SUBJECT_RE } from "./pipeline-markers";
 import { GH_FALLBACK_PATHS, resolveGhBinary } from "./gh";
 import { PIPELINE_MAX_DAYS, canonRepoKey, repoAliasMap, repoFoldRoots, type LedgerConfirm } from "./pipeline-ledger";
+import type { FormerRepos } from "./former-repos";
 import {
   exportCoversOwner,
   exportIsStale,
@@ -892,6 +893,8 @@ export interface RefreshOptions {
   repoPaths: RepoPaths;
   /** Only commits at or after this instant are read. */
   sinceIso: string;
+  /** `cfg.formerRepos`: a moved checkout's `git log` is read from the move on. */
+  formerRepos?: FormerRepos;
   runGit?: GitRunner;
   now?: () => number;
   /** `config.repoUrls`, for `ghSlugFor` (v19). */
@@ -1178,7 +1181,11 @@ export class MergeConfirmRefresher {
         viaGh(repo, path, "not-a-checkout");
         continue;
       }
-      const res = await runGit(path, opts.sinceIso);
+      // A checkout that moved holds the old repo's commits too, whose `(#N)` is
+      // not this repo's PR N.
+      const until = opts.formerRepos?.[path]?.until;
+      const sinceIso = until && Date.parse(until) > Date.parse(opts.sinceIso) ? until : opts.sinceIso;
+      const res = await runGit(path, sinceIso);
       if (!res.ok) {
         repos.push({
           repo,
@@ -1703,6 +1710,7 @@ export function refreshFromServe(
     store: ServeConfirmStore;
     repoPaths: RepoPaths;
     repoUrls?: RepoUrls;
+    formerRepos?: FormerRepos;
     nowMs?: number;
     runGit?: GitRunner;
     runGh?: GhRunner;
@@ -1746,6 +1754,7 @@ export function refreshFromServe(
       repos,
       repoPaths: opts.repoPaths,
       repoUrls: opts.repoUrls,
+      ...(opts.formerRepos ? { formerRepos: opts.formerRepos } : {}),
       unconfirmed,
       merged,
       knownHeads,
