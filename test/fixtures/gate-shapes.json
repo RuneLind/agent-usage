@@ -515,7 +515,7 @@
           "text": "- **Rebuild check, before any fix round** (added 2026-09-03 — the WRITE side of the decision section): read the PR body's `## Decisions not in the spec`. Classify each decision as **in-slice** (a choice the slice left open) or **slice-changing** (it alters what the slice asked for, contradicts it, or is a user overrule). If **S ≥ 1 slice-changing** decisions exist, do not open a fix round on that branch — state one line, count first, \"rebuild check: PR N — D decisions, S slice-changing — rebuilding because … / patching because S = 0\", and on rebuild correct the plan slice, close the PR unmerged, and dispatch a fresh `opus-implementer` from the corrected slice. Rationale: fix rounds are the least-reviewed code shipped (12/12 injecting, round 8), and a PR whose executor decided the design is a spec defect, not a code defect. An overrule always re-enters as a spec correction, never as a review comment. **The ≥3-total-decisions trigger is retired (round 9, 2026-09-10):** 16 of 16 rebuild-check lines that window chose \"patching\" against PRs declaring 4–10 decisions, every one \"inside the slice\" — a total count does not fork. S is the trigger; a line that states no S is not a rebuild check."
         }
       ],
-      "expectCount": 17,
+      "expectCount": 19,
       "kinds": ["rebuild-check"],
       "channels": ["prose"],
       "line": "rebuild check: PR 3 — 6 decisions, 0 slice-changing — patching because S = 0."
@@ -529,7 +529,7 @@
           "text": "- **Rebuild check, before any fix round** (added 2026-09-03 — the WRITE side of the decision section): read the PR body's `## Decisions not in the spec`. Classify each decision as **in-slice** (a choice the slice left open) or **slice-changing** (it alters what the slice asked for, contradicts it, or is a user overrule). If **S ≥ 1 slice-changing** decisions exist, do not open a fix round on that branch — state one line, count first, \"rebuild check: PR N — D decisions, S slice-changing — rebuilding because … / patching because S = 0\", and on rebuild correct the plan slice, close the PR unmerged, and dispatch a fresh `opus-implementer` from the corrected slice. Rationale: fix rounds are the least-reviewed code shipped (12/12 injecting, round 8), and a PR whose executor decided the design is a spec defect, not a code defect. An overrule always re-enters as a spec correction, never as a review comment. **The ≥3-total-decisions trigger is retired (round 9, 2026-09-10):** 16 of 16 rebuild-check lines that window chose \"patching\" against PRs declaring 4–10 decisions, every one \"inside the slice\" — a total count does not fork. S is the trigger; a line that states no S is not a rebuild check."
         }
       ],
-      "expectCount": 17,
+      "expectCount": 19,
       "kinds": ["rebuild-check"],
       "channels": ["prose"],
       "line": "rebuild check: PR 6 — 3 decisions, 1 slice-changing — rebuilding because the slice asked for the opposite."
@@ -937,12 +937,12 @@
     {
       "name": "the # rebuild check: and # class check: channel (global, v45; FIX_LOOP_COMMENT_RE)",
       "file": "global/CLAUDE.md",
-      "text": "A rebuild check or a class check is best stated at the top of a Bash command too (markers v45), as the line itself after the `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`. Such lines stand among the `# verify:` lines in any order, and where a rule says \"after any `# verify:` lines\", they count as such lines. In prose they still count; on an agent prompt they state nothing."
+      "text": "A rebuild check or a class check is best stated at the top of a Bash command too (markers v45), as the line itself after the `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`. Such lines stand among the `# verify:` lines in any order, and where a rule says \"after any `# verify:` lines\", they count as such lines. State a rebuild check on a command before the merge, never on the merge command itself: it decides whether a fix round runs, so the ledger reads one that comes with the merge as missing. In prose both lines still count; on an agent prompt they state nothing."
     },
     {
       "name": "the # rebuild check: and # class check: channel (review-floor, v45; FIX_LOOP_COMMENT_RE)",
       "file": "review-floor/SKILL.md",
-      "text": "A rebuild check or a class check is best stated at the top of a Bash command too (markers v45), as the line itself after the `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`. Such lines stand among the `# verify:` lines in any order, and where a rule says \"after any `# verify:` lines\", they count as such lines. In prose they still count; on an agent prompt they state nothing."
+      "text": "A rebuild check or a class check is best stated at the top of a Bash command too (markers v45), as the line itself after the `#`: `# rebuild check: PR 3 — …`, `# class check: round 3 on …`. Such lines stand among the `# verify:` lines in any order, and where a rule says \"after any `# verify:` lines\", they count as such lines. State a rebuild check on a command before the merge, never on the merge command itself: it decides whether a fix round runs, so the ledger reads one that comes with the merge as missing. In prose both lines still count; on an agent prompt they state nothing."
     },
     {
       "name": "the # rebuild check: and # class check: channel (opencode, v45; FIX_LOOP_COMMENT_RE)",
