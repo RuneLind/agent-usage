@@ -354,9 +354,14 @@ export const PIPELINE_MARKERS_VERSION = 45;
  * and clauses re-pinned; three clauses added (the scope and the new word two
  * tied lines need, and the gate line's place in both mandate files). No count
  * moves.
+ *
+ * d6f47c3 → 7e0fcd0 (v45): claude-skills #78. A rebuild check or a class check
+ * may stand at the top of a Bash command, and the rules say in what form and
+ * where. The channel rule's anchors are re-pinned and its new clauses added;
+ * the mentions of both checks count higher.
  */
 export const PIPELINE_MARKERS_SOURCE =
-  "claude-skills global/CLAUDE.md + review-floor/SKILL.md + fable-orchestrate/SKILL.md @ d6f47c3";
+  "claude-skills global/CLAUDE.md + review-floor/SKILL.md + fable-orchestrate/SKILL.md @ 7e0fcd0";
 
 /**
  * THE MEASUREMENTS, all taken 2026-08-07 over the local transcript corpus
