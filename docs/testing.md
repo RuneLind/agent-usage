@@ -101,11 +101,13 @@ check that a remaining test fails.
 > the *only* gate, and saying it is puts a false compliance fact in the ledger.
 
 `.github/workflows/ci.yml` runs on every push to `main` and every pull request,
-as three jobs. `typecheck + test` and `shellcheck + plutil` (shellcheck alone; the
-name is kept) run on **`ubuntu-latest`**, and `main` requires both by name. `macOS`
-runs on **`macos-latest`** and is **not required**, because a run can wait 10
-minutes or more for that runner; it runs the whole suite again plus `plutil -lint` and
-the Swift app's build, so a red one still needs a fix. When `typecheck + test`
+as two jobs. `typecheck + test` and `shellcheck + plutil` (shellcheck alone; the
+name is kept) run on **`ubuntu-latest`**, and `main` requires both by name. The `macOS`
+job has a workflow of its own, `.github/workflows/macos.yml`, runs on
+**`macos-latest`** and is **not required**: GitHub sometimes has no such runner for 15
+minutes and then gives up, and that must not turn the `ci` run red. It runs the whole
+suite again plus `plutil -lint` and the Swift app's build, so a red one with steps in it
+still needs a fix. When `typecheck + test`
 still ran on macOS, its `bun test` step read
 **63-88 s** on the runner on 2026-09-06. (A range, a DATE and the command that produced it, rather
 than samples: the five individual values this sentence used to name were one

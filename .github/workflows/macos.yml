@@ -1,0 +1,45 @@
+# The suite on macOS, because production is a Mac: SQLite, `ps` and `stat` differ
+# there. Plus the two things only a Mac can check, `plutil` and the Swift app.
+#
+# NOT a required check, and not a job in `ci.yml`: GitHub does not always have a
+# macOS runner. On 2026-12-28 three runs on `main` waited 15 minutes, got none and
+# turned the whole `ci` run red with every test in it green. Here a missing runner
+# turns only this run red, with no steps in it. A red run WITH steps is a real
+# failure, not noise.
+name: macos
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A branch pushed three times in a minute would otherwise queue three runs for
+# scarce runners, of which only the last is read.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.14 # the same pin as in ci.yml
+      - run: bun install --frozen-lockfile
+      - name: assert jq is present (the capture tests are vacuous without it)
+        run: command -v jq && jq --version
+      # The plist half of `make lint`; the `lint` job in ci.yml runs the other half.
+      # LINT_STRICT=1 so a missing plutil is red, not a skip.
+      - name: make lint-plist (plutil -lint)
+        run: make lint-plist LINT_STRICT=1
+      - name: Build and test native macOS menu bar app
+        run: bash desktop/macos/build.sh
+      - run: bun test

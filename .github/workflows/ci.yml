@@ -1,10 +1,7 @@
 # CI for agent-usage.
 #
-# THREE jobs, and only the two Ubuntu ones are required checks on `main`. The
-# macOS job used to be required, and on 2026-12-28 runs waited 10 minutes or more
-# for a runner, or never got one, which blocked the merge. It still runs the whole
-# suite, on every PR and every push to main, because production is a Mac: SQLite,
-# `ps` and `stat` differ there. A red `macOS` job is a real failure, not noise.
+# Two jobs, both on Ubuntu and both required checks on `main`. The suite also runs
+# on macOS, in a workflow of its own (`macos.yml` says why).
 #
 # The reading below is from when `typecheck + test` ran on macOS.
 #
@@ -27,8 +24,7 @@ on:
 permissions:
   contents: read
 
-# A branch pushed three times in a minute would otherwise queue three runs for
-# scarce macOS runners, of which only the last is read.
+# Of a branch pushed three times in a minute, only the last run is read.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -72,27 +68,6 @@ jobs:
       - run: ./node_modules/.bin/tsc --noEmit
       - name: Test desktop quota and HTTP recovery helpers
         run: python3 -B -m unittest discover -s desktop/linux -p 'test_*.py' -v
-      - run: bun test
-
-  macos:
-    # NOT a required check: see the header.
-    name: macOS
-    runs-on: macos-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.3.14 # the same pin as above
-      - run: bun install --frozen-lockfile
-      - name: assert jq is present (the capture tests are vacuous without it)
-        run: command -v jq && jq --version
-      # The plist half of `make lint`; the `lint` job runs the other half.
-      # LINT_STRICT=1 so a missing plutil is red, not a skip.
-      - name: make lint-plist (plutil -lint)
-        run: make lint-plist LINT_STRICT=1
-      - name: Build and test native macOS menu bar app
-        run: bash desktop/macos/build.sh
       - run: bun test
 
   lint:
