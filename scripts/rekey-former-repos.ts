@@ -18,25 +18,29 @@ import { withDerivedRepoPaths } from "../src/repo-derive";
 
 const USAGE = "usage: rekey-former-repos.ts --config <file> [--db <file>] [--write]";
 
-/** Rekey every `formerRepos` checkout in the database at `path`: 0 when done, 1 when a git log could not be read. */
-export async function rekeyAll(
-  path: string,
-  cfg: Pick<SyncConfig, "formerRepos" | "repoPaths">,
-  write: boolean,
-  log: (line: string) => void,
-): Promise<number> {
-  const former = Object.entries(cfg.formerRepos ?? {});
-  // Read before the transaction, which a serve tick would wait for.
+/** Each `formerRepos` checkout's commits from after its move. Throws when a git log cannot be read, so call it before any write. */
+export async function readFormerLogs(cfg: Pick<SyncConfig, "formerRepos">): Promise<Map<string, GitCommit[]>> {
   const logs = new Map<string, GitCommit[]>();
-  for (const [checkout, f] of former) {
+  for (const [checkout, f] of Object.entries(cfg.formerRepos ?? {})) {
     const res = await spawnGitLog(checkout, f.until);
-    if (!res.ok) return log(`${checkout}: git log failed, nothing changed: ${res.error}`), 1;
+    if (!res.ok) throw new Error(`${checkout}: git log failed, nothing changed: ${res.error}`);
     logs.set(checkout, parseGitLog(res.out));
   }
+  return logs;
+}
+
+/** Rekey every `formerRepos` checkout in the database at `path`, in one transaction. */
+export function rekeyAll(
+  path: string,
+  cfg: Pick<SyncConfig, "formerRepos" | "repoPaths">,
+  logs: ReadonlyMap<string, GitCommit[]>,
+  write: boolean,
+  log: (line: string) => void,
+): void {
   const handle = new Database(path);
   try {
     handle.exec("PRAGMA busy_timeout = 30000; BEGIN IMMEDIATE");
-    for (const [checkout, f] of former) {
+    for (const [checkout, f] of Object.entries(cfg.formerRepos ?? {})) {
       const n = rekeyFormerRepo(handle, checkout, f, repoAliasMap(cfg.repoPaths), logs.get(checkout)!);
       log(
         `${checkout} → ${f.slug}, before ${f.until}: ${n.eventRepo} event repos, ${n.eventProject} event projects, ` +
@@ -50,7 +54,6 @@ export async function rekeyAll(
   } finally {
     handle.close();
   }
-  return 0;
 }
 
 export async function main(argv: string[], log: (line: string) => void = console.log): Promise<number> {
@@ -66,12 +69,16 @@ export async function main(argv: string[], log: (line: string) => void = console
   if (!config) return log(USAGE), 2;
   // The repo keys as serve and the backfills fold them.
   const cfg = withDerivedRepoPaths(loadConfig(config));
-  if (!cfg?.formerRepos) return log("no formerRepos in the config: nothing to rekey"), 0;
+  if (!cfg || !Object.keys(cfg.formerRepos ?? {}).length) return log("no formerRepos in the config: nothing to rekey"), 0;
   const path = db ?? cfg.db;
   if (!path || !existsSync(path)) return log(`no database at ${path}`), 2;
-  const code = await rekeyAll(path, cfg, write, log);
-  if (code === 0) log(write ? "written" : "plan only: pass --write to apply");
-  return code;
+  try {
+    rekeyAll(path, cfg, await readFormerLogs(cfg), write, log);
+  } catch (e) {
+    return log((e as Error).message), 1;
+  }
+  log(write ? "written" : "plan only: pass --write to apply");
+  return 0;
 }
 
 if (import.meta.main) process.exit(await main(process.argv.slice(2)));

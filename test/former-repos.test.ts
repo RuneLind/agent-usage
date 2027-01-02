@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { main as rekeyMain } from "../scripts/rekey-former-repos";
 import { parseConfig } from "../src/config";
 import { CONFIRM_EXPORT_FILE } from "../src/confirm-export";
+import { closedPort } from "./closed-port";
 import { rekeyFormerRepo } from "../src/former-repos";
 import { MergeConfirmRefresher } from "../src/merge-confirm";
 import { buildPipelineLedger, repoAliasMap } from "../src/pipeline-ledger";
@@ -224,18 +225,57 @@ describe("the script", () => {
     confirm(14, "from-github", JUL_MERGED, { project: OLD });
     expect((await run({ db: path, formerRepos: { [repo]: FORMER } })).out[0]).toContain(" 0 confirmations (1 dropped: both keys had one); ");
   });
-  test("runs at the end of a pipeline backfill, which stores old rows under the checkout", async () => {
-    const repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
-    merge("july", JUL, 14, { project: repo, repo });
-    writeFileSync(join(dir, "c.json"), JSON.stringify({ remotes: [], db: path, localRoot: join(dir, "none"), formerRepos: { [repo]: FORMER } }));
-    mkdirSync(join(dir, "none"));
-    const backfill = () => Bun.spawnSync(["bun", "run", join(import.meta.dir, "../scripts/backfill-pipeline.ts"), "--config", join(dir, "c.json"), "--force"], {
-      env: { ...process.env, HOME: dir, XDG_STATE_HOME: dir },
+  describe("in a pipeline backfill", () => {
+    let repo: string;
+    const backfill = (...args: string[]) => {
+      const p = Bun.spawnSync(["bun", "run", join(import.meta.dir, "../scripts/backfill-pipeline.ts"), "--config", join(dir, "c.json"), "--db", path, "--force", ...args], {
+        env: { ...process.env, HOME: dir, XDG_STATE_HOME: dir },
+      });
+      return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+    };
+    const repos = () => withDb((db) => db.query("SELECT DISTINCT repo FROM pipeline_event").values());
+    beforeEach(() => {
+      repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
+      const tree = join(dir, "trees", "-w-meter");
+      mkdirSync(tree, { recursive: true });
+      const line = (o: object) => JSON.stringify({ sessionId: "july", cwd: repo, timestamp: JUL, ...o });
+      writeFileSync(join(tree, "july.jsonl"), [
+        line({ type: "assistant", uuid: "a1", message: { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "Bash", input: { command: "gh pr merge 14 --squash" } }] } }),
+        line({ type: "user", uuid: "a2", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "✓ Squashed and merged pull request #14" }] } }),
+      ].join("\n") + "\n");
+      // `db` is another file: the backfill rekeys the one it writes, `--db`.
+      writeFileSync(join(dir, "c.json"), JSON.stringify({
+        remotes: [], db: join(dir, "other.db"), localRoot: join(dir, "trees"), localHost: "macpro", formerRepos: { [repo]: FORMER },
+      }));
     });
-    expect(backfill().exitCode).toBe(0);
-    expect(withDb((db) => db.query("SELECT DISTINCT repo FROM pipeline_event").values())).toEqual([[OLD]]);
-    rmSync(repo, { recursive: true });
-    expect(backfill().exitCode).toBe(1);
+    test("gives the rows the walk stores the old repo's key, and prints what it moved", () => {
+      const got = backfill();
+      expect([got.code, got.err]).toEqual([0, ""]);
+      expect(got.out).toContain(`${repo} → ${OLD}, before ${UNTIL}: `);
+      expect(repos()).toEqual([[OLD]]);
+    });
+    test("reports no row of a rebuild as moved that the rekey gives its key back", () => {
+      backfill();
+      const got = backfill("--rebuild", "--port", String(closedPort()));
+      expect(got.err).toBe("");
+      expect(got.out).toMatch(/\b0 of \d+ rows changed repo/);
+      expect(repos()).toEqual([[OLD]]);
+    });
+    test("says what to run when the rekey fails after the walk, and still reports the cursors", () => {
+      withDb((db) => db.exec("CREATE TRIGGER no BEFORE UPDATE OF repo ON pipeline_event BEGIN SELECT RAISE(ABORT, 'boom'); END"));
+      const got = backfill();
+      expect(got.code).toBe(1);
+      expect(got.err).toMatch(/^Cursors: .*\n.*not rekeyed, run `make rekey-former-repos ARGS=--write`: boom/);
+      expect(repos()).toEqual([[repo]]);
+    });
+    test("is refused before a rebuild deletes anything when the checkout's git log cannot be read", () => {
+      backfill();
+      rmSync(repo, { recursive: true });
+      const got = backfill("--rebuild", "--port", String(closedPort()));
+      expect(got.code).toBe(1);
+      expect(got.err).toContain(`${repo}: git log failed, nothing changed: `);
+      expect(repos()).toEqual([[OLD]]);
+    });
   });
   test("opens the --db database, not the config's", async () => {
     const repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
@@ -266,7 +306,9 @@ describe("the script", () => {
     expect(confirms()).toEqual([[DIR, 14, "old14"]]);
   });
   test("does nothing with no entry, and refuses an unknown argument or a missing database", async () => {
-    expect(await run({ db: path })).toEqual({ code: 0, out: ["no formerRepos in the config: nothing to rekey"] });
+    for (const cfg of [{}, { formerRepos: {} }]) {
+      expect(await run({ db: path, ...cfg }, "--write")).toEqual({ code: 0, out: ["no formerRepos in the config: nothing to rekey"] });
+    }
     expect((await run({ db: path }, "--wirte")).code).toBe(2);
     expect(await rekeyMain(["--write"], () => {})).toBe(2);
     expect((await run({ formerRepos: { [DIR]: FORMER } }, "--db", join(dir, "none.db"))).code).toBe(2);

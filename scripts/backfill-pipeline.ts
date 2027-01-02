@@ -123,7 +123,7 @@ import {
   type PendingFile,
 } from "./backfill-search";
 import { humanBytes } from "./backup-db";
-import { rekeyAll } from "./rekey-former-repos";
+import { readFormerLogs, rekeyAll } from "./rekey-former-repos";
 
 /**
  * THE PARITY MEASUREMENT, taken 2026-08-07 over the FULL corpus — both config
@@ -864,6 +864,9 @@ async function run(): Promise<void> {
       opencodeKnownRepoTest(ocKeys.opencodeKnownRepos, store.knownRepoKeys()),
     );
 
+    // Likewise read before any write: the rekey at the end needs it.
+    const formerLogs = await readFormerLogs(cfg ?? {});
+
     let drift: { hosts: string[]; before: RepoKeySnapshot } | null = null;
     if (rebuild) {
       assertRebuildScope(args);
@@ -919,11 +922,19 @@ async function run(): Promise<void> {
       console.log(`WARNING: opencode pipeline rows not backfilled: ${opencodeRead.skipped}`);
     }
     console.log(`Database now ${humanBytes(bytes)}`);
+    // The walk stored a moved checkout's old rows under its path. Before the
+    // drift report, which would count them as moved.
+    if (cfg?.formerRepos) {
+      try {
+        rekeyAll(dbPath, cfg, formerLogs, true, console.log);
+      } catch (e) {
+        console.error(cursors.line);
+        throw new Error(`the rows are written but not rekeyed, run \`make rekey-former-repos ARGS=--write\`: ${(e as Error).message}`);
+      }
+    }
     if (drift) {
       for (const line of repoKeyDriftLines(drift.before, snapshotRepoKeys(store, drift.hosts))) console.log(line);
     }
-    // The walk stores a moved checkout's old rows under its path again.
-    if (cfg?.formerRepos && (await rekeyAll(dbPath, cfg, true, console.log))) process.exitCode = 1;
     if (result.filesUnreadable) {
       const share = result.filesUnreadable / (result.files || 1);
       const line =
