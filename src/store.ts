@@ -2098,6 +2098,11 @@ export function nonFolderName(
   return s && !isFolderName(s) ? s : null;
 }
 
+/** File each confirmation of a moved checkout under the repo it is of, by its merge time, in place. */
+function splitFormerConfirms(confirms: LedgerConfirm[], former: ReturnType<typeof formerRepoKeyer>): void {
+  for (const c of confirms) c.project = former(c.project, c.mergedAt ?? c.confirmedAt);
+}
+
 /** A folder name's comparison key: basename of a path or `owner/repo`, case-folded. */
 export function folderKey(path: string): string {
   const s = path.trim().replace(/\/+$/, "");
@@ -2439,9 +2444,8 @@ export class SqliteStore
    * them, and both read as absent there.
    */
   private folderNameSeeds: readonly string[] | undefined;
-  /** `cfg.formerRepos`, `formerRepoKeyer` over it, and the slugs it answers with. No initializers, as above. */
+  /** `cfg.formerRepos`, absent when no checkout moved, and its slugs. No initializers, as above. */
   private formerRepos: FormerRepos | undefined;
-  private formerKey: ReturnType<typeof formerRepoKeyer>;
   private formerSlugs: readonly string[] | undefined;
   private folderNameCache: { names: Set<string>; maxRowid: number } | undefined;
 
@@ -2452,9 +2456,8 @@ export class SqliteStore
     this.storableRoots = normalizeStorableRoots(opts.roots);
     this.onOpenLog = opts.onOpenLog;
     this.folderNameSeeds = opts.repoPaths ? Object.entries(opts.repoPaths).flat() : undefined;
-    this.formerRepos = opts.formerRepos;
-    this.formerKey = formerRepoKeyer(opts.formerRepos);
     this.formerSlugs = Object.values(opts.formerRepos ?? {}).map((f) => f.slug);
+    this.formerRepos = this.formerSlugs.length ? opts.formerRepos : undefined;
     this.db = new Database(path, { create: true });
     this.db.exec("PRAGMA journal_mode = WAL;");
     // Concurrent writers are routine: the serve process runs a periodic ingest
@@ -5435,7 +5438,8 @@ export class SqliteStore
       flags: string | null;
     }>;
     if (!raw.length) return [];
-    if (this.formerKey) for (const r of raw) r.repo = this.formerKey(r.repo, r.mergedAt);
+    const former = this.formerKeyer(aliases);
+    if (former) for (const r of raw) r.repo = former(r.repo, r.mergedAt);
     const rows = resolveNodeIdMerges(raw, prNodeIds);
     // Every project the merge table ever named, as the ledger's `repoProjects`
     // (fix round 2 batch 2): the asked sessions' own projects alone left a
@@ -5465,7 +5469,7 @@ export class SqliteStore
           ...(mergedAtApproxInt ? { mergedAtApprox: true } : {}),
         })) as LedgerConfirm[]
       : [];
-    this.splitFormerConfirms(confirms);
+    if (former) splitFormerConfirms(confirms, former);
     const index = buildConfirmIndex(confirms, canon, [], aliases);
     // The repository keys `confirmFor`'s rule 2 reads, WHOLE as the ledger's
     // input reads them — and only when a row reaches the fallback, which most
@@ -5603,11 +5607,13 @@ export class SqliteStore
   }
 
   /**
-   * File each confirmation of a moved checkout under the repo it is of
-   * (`formerRepoKeyer`), by its merge time, in place.
+   * `formerRepoKeyer` under the ledger's canonicalization of these aliases, or
+   * undefined when no checkout moved. Every read that splits builds it here.
    */
-  private splitFormerConfirms(confirms: LedgerConfirm[]): void {
-    if (this.formerKey) for (const c of confirms) c.project = this.formerKey(c.project, c.mergedAt ?? c.confirmedAt);
+  private formerKeyer(aliases: ReadonlyMap<string, string> | undefined): ReturnType<typeof formerRepoKeyer> | undefined {
+    if (!this.formerRepos) return undefined;
+    const roots = repoFoldRoots(aliases, this.mergeProjects());
+    return formerRepoKeyer(this.formerRepos, (repo) => canonRepoKey(repo, aliases as Map<string, string> | undefined, roots));
   }
 
   /**
@@ -6780,6 +6786,7 @@ export class SqliteStore
     // round 1). Numberless merge commands are not read here: one near an
     // in-window export merge is in a loaded session (source 3 above), so the
     // ledger's own rows carry it.
+    const former = this.formerKeyer(repoAliasMap(opts.repoPaths));
     const ledgeredPrs = opts.exportedMerges?.length
       ? (this.db
           .query(
@@ -6792,7 +6799,7 @@ export class SqliteStore
           .all() as { repo: string; prNumber: number; first: string; last: string }[]).flatMap(
           ({ repo, prNumber, first, last }) =>
             // A moved checkout's number can be both repos' PR.
-            [...new Set([first, last].map((at) => this.formerKey?.(repo, at) ?? repo))].map((r) => ({ repo: r, prNumber })),
+            [...new Set([first, last].map((at) => former?.(repo, at) ?? repo))].map((r) => ({ repo: r, prNumber })),
         )
       : [];
     return {
@@ -7266,14 +7273,18 @@ export class SqliteStore
       .all()
       .map(({ mergedAtApproxInt, ...c }: any) => ({ ...c, ...(mergedAtApproxInt ? { mergedAtApprox: true } : {}) })) as LedgerConfirm[];
 
-    // A moved checkout's rows, each filed under the repo it was at its time. A
-    // merge keeps its `project`, which the page shows; a gate or a review has
-    // its own re-read, because the ledger falls back to it as the repo.
-    const former = this.formerKey;
+    // A moved checkout's rows, each filed under the repo it was at its time. The
+    // `project` goes with it, because the ledger falls back to it as the repo.
+    // Not where a merge's command named the repo: `blockRepo` reads that off the
+    // two being different.
+    const former = this.formerKeyer(opts.repoAliases ?? repoAliasMap(opts.repoPaths));
     if (former) {
-      this.splitFormerConfirms(confirms);
+      splitFormerConfirms(confirms, former);
       knownRepos.push(...this.formerSlugs!);
-      for (const e of [...merges, ...reachMerges]) e.repo = former(e.repo ?? e.project, e.timestamp);
+      for (const e of [...merges, ...reachMerges]) {
+        if (!e.repo || e.repo === e.project) e.project = former(e.project, e.timestamp);
+        if (e.repo) e.repo = former(e.repo, e.timestamp);
+      }
       for (const e of [...gates, ...reviewTyped, ...reviewSkill, ...reviewSkillTargets, ...reviewForks, ...branchRenames, ...reviews]) {
         if (e.repo) e.repo = former(e.repo, e.timestamp);
         if (e.project) e.project = former(e.project, e.timestamp);
@@ -7396,7 +7407,7 @@ export class SqliteStore
     const foldRoots = repoFoldRoots(aliases, rows.map((row) => row.project));
     const canon = (repo: string) =>
       canonRepoKey(repo, aliases as Map<string, string> | undefined, foldRoots);
-    const former = this.formerKey ?? ((repo: string) => repo);
+    const former = this.formerKeyer(aliases) ?? ((repo: string) => repo);
     const confirmed = new Set(
       (this.db.query(`SELECT project, pr_number AS pr, COALESCE(merged_at, confirmed_at) AS at FROM merge_confirm`).all() as {
         project: string;
@@ -7439,7 +7450,7 @@ export class SqliteStore
           WHERE timestamp >= ?1 AND pr_number IS NOT NULL GROUP BY r, project ORDER BY r`,
       )
       .all(sinceIso) as { r: string; project: string; first: string; last: string }[];
-    const former = this.formerKey ?? ((repo: string) => repo);
+    const former = this.formerKeyer(aliases) ?? ((repo: string) => repo);
     const foldRoots = repoFoldRoots(
       aliases,
       rows.map((row) => row.project),
