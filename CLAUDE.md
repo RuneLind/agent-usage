@@ -88,7 +88,8 @@ separate deployment (`netgate-monitoring`); don't add OTel plumbing here.
   workflow (`macos.yml`), reruns the suite and adds `plutil` and the Swift app. A merge
   does not wait for it and a green `ci` run does not include it, so read it as well. When
   no runner came, its annotation says "not acquired by Runner"; for any other red, read
-  the failing step. **The Linux service arm still has no CI**: no job starts systemd. What stands in for it is `test/deploy-units.test.ts`,
+  the annotation and the failing step, if it has one. **The Linux service arm still has
+  no CI**: no job starts systemd. What stands in for it is `test/deploy-units.test.ts`,
   which reads the unit **template** as text and compares it to the plist — so it sees
   drift between the two spellings, and nothing about the file `sed` writes or how
   systemd parses it. Anything only a real systemd would catch (that it keeps an empty
