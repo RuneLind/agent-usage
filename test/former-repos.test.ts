@@ -137,6 +137,12 @@ describe("the rekey", () => {
     expect(rekey().eventRepo).toBe(2);
   });
 
+  test("moves a row whose only key of the checkout is a worktree project, and a suffixed checkout's", () => {
+    put("merge-cmd", "wt", JUL, { prNumber: 3, project: `${DIR}-wt-fix`, repo: "/w/notes" });
+    put("gate-campaign", "gate", JUL, { project: `${DIR}/.claude/worktrees/x`, repo: "/w/notes" });
+    merge("pr", JUL, 9, { project: "/w/wiki", repo: `${DIR}-pr9` });
+    expect(rekey()).toEqual({ eventRepo: 2, eventProject: 2, confirmations: 0, dropped: 0, redated: [] });
+  });
   test("leaves other checkouts, a repo the command named, and a confirmation with no merge time", () => {
     merge("july", JUL, 2, { repo: "/w/notes" });
     merge("bench", JUL, 5, { project: "/w/meter-bench", repo: "/w/meter-bench" });
@@ -159,8 +165,11 @@ describe("the rekey", () => {
     confirm(5, "old5", undefined, { project: OLD });
     confirm(6, "old6", undefined, { project: OLD });
     confirm(6, "new6", DEC_MERGED);
+    // ...or another repo's.
+    confirm(8, "old8", JUL_MERGED, { project: OLD, ...approx });
+    confirm(8, "notes8", JUL_MERGED, { project: "/w/notes" });
     expect(rekey()).toEqual({ eventRepo: 0, eventProject: 0, confirmations: 2, dropped: 4, redated: [] });
-    expect(confirms()).toEqual([[OLD, 1, "old1"], [OLD, 2, "old2"], [OLD, 3, "git3"], [OLD, 4, "git4"], [OLD, 5, "old5"], [DIR, 6, "new6"], [OLD, 6, "old6"]]);
+    expect(confirms()).toEqual([[OLD, 1, "old1"], [OLD, 2, "old2"], [OLD, 3, "git3"], [OLD, 4, "git4"], [OLD, 5, "old5"], [DIR, 6, "new6"], [OLD, 6, "old6"], ["/w/notes", 8, "notes8"], [OLD, 8, "old8"]]);
   });
 });
 
@@ -197,6 +206,14 @@ describe("the script", () => {
     // ...and a date GitHub gave it is left alone.
     withDb((db) => db.exec("UPDATE merge_confirm SET merged_at = '2026-12-23T20:55:55.000Z', merged_at_approx = 0 WHERE pr_number = 13"));
     expect((await run(cfg, "--write")).out[0]).toContain("; 0 redated");
+  });
+  test("leaves an old commit's exact date, and lists the corrected PRs in order", async () => {
+    const repo = gitRepo([["Old stats (#14)", "2026-07-17T09:00:00Z"], ["New (#12)", "2026-12-22T10:00:00Z"], ["New gate (#13)", "2026-12-23T20:55:54Z"]]);
+    const shas = Bun.spawnSync(["git", "-C", repo, "log", "--reverse", "--format=%H"]).stdout.toString().trim().split("\n");
+    [14, 12, 13].forEach((pr, i) => confirm(pr, shas[i]!, JUL_MERGED, { project: repo }));
+    const got = await run({ db: path, formerRepos: { [repo]: FORMER } }, "--write");
+    expect(got.out[0]).toContain(" 1 confirmations; 2 redated from its commit (#12, #13)");
+    expect(withDb((db) => db.query("SELECT project, merged_at, merged_at_approx FROM merge_confirm WHERE pr_number = 14").values())).toEqual([[OLD, JUL_MERGED, 0]]);
   });
   test("folds as the ledger does, with the checkouts an export names", async () => {
     const repo = gitRepo([["Old stats (#14)", JUL_MERGED]]);
@@ -376,6 +393,8 @@ describe("the config", () => {
   });
   test.each([
     ["a time that is not ISO", { [DIR]: { slug: OLD, until: "Dec 18 2026 17:20 GMT+01:00" } }, /with an offset/],
+    ["a day that does not exist", { [DIR]: { slug: OLD, until: "2026-02-31T00:00:00Z" } }, /with an offset/],
+    ["a time past year 9999 in UTC", { [DIR]: { slug: OLD, until: "9999-12-31T23:59:59-01:00" } }, /with an offset/],
     ["an ISO time that does not exist", { [DIR]: { slug: OLD, until: "2026-13-18T17:20:04Z" } }, /with an offset/],
     ["a list", [FORMER], /must be an object/],
     ["a relative key", { meter: FORMER }, /absolute checkout path/],
@@ -390,8 +409,10 @@ describe("the config", () => {
     expect(() => cfg({ repoPaths: { "Acme/Old-Meter": DIR }, formerRepos: { [DIR]: FORMER } })).toThrow(/also a config\.repoPaths key/);
   });
   test("drops a derived alias for the former slug", () => {
-    const base = { ...cfg({ formerRepos: { [DIR]: FORMER } }), localRoot: dir };
-    const got = withDerivedRepoPaths(base, { cwds: [], exported: [{ slug: "Acme/Old-Meter", path: DIR }, { slug: "acme/other", path: "/w/other" }] });
-    expect({ ...got.repoPaths }).toEqual({ "acme/other": "/w/other" });
+    for (const [slug, derived] of [[OLD, "Acme/Old-Meter"], ["Acme/Old-Meter", OLD]] as const) {
+      const base = { ...cfg({ formerRepos: { [DIR]: { slug, until: UNTIL } } }), localRoot: dir };
+      const got = withDerivedRepoPaths(base, { cwds: [], exported: [{ slug: derived, path: DIR }, { slug: "acme/other", path: "/w/other" }] });
+      expect({ ...got.repoPaths }).toEqual({ "acme/other": "/w/other" });
+    }
   });
 });

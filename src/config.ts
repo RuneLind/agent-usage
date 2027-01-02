@@ -873,13 +873,17 @@ export function parseConfig(text: string): SyncConfig {
         throw new Error(`config.formerRepos["${k}"].slug must be a GitHub "owner/repo" coordinate`);
       }
       // An offset is required: a bare date-time is read in the host's own zone.
-      if (typeof until !== "string" || !/^\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.test(until) || Number.isNaN(Date.parse(until))) {
+      const day = typeof until === "string" ? /^(\d{4}-\d\d-\d\d)T[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.exec(until)?.[1] : undefined;
+      const iso = (t: string) => (Number.isNaN(Date.parse(t)) ? "" : new Date(t).toISOString());
+      const utc = day ? iso(until as string) : "";
+      // `Date` rolls Feb 31 over to March, and writes a year past 9999 as SQLite cannot read it.
+      if (!/^\d{4}-/.test(utc) || !iso(`${day}T00:00Z`).startsWith(day!)) {
         throw new Error(`config.formerRepos["${k}"].until must be an ISO time with an offset (e.g. "2026-12-18T17:20:04Z")`);
       }
       if (Object.keys(repoPaths ?? {}).some((p) => p.toLowerCase() === slug.toLowerCase())) {
         throw new Error(`config.formerRepos["${k}"].slug "${slug}" is also a config.repoPaths key: remove it there`);
       }
-      formerRepos[k.replace(/\/+$/, "")] = { slug, until: new Date(until).toISOString() };
+      formerRepos[k.replace(/\/+$/, "")] = { slug, until: utc };
     }
   }
 

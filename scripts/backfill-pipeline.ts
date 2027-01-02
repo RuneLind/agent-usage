@@ -38,9 +38,10 @@
 // disagree by the whole rest of that host's ledger. See `assertRebuildScope` for
 // what that cost when it was measured.
 //
-// RUN `make backup` FIRST when pointing this at the live DB. It only INSERTs
-// into two tables that no other feature reads yet, so it cannot lose usage
-// history — but it is a long write against the database the dashboard is
+// RUN `make backup` FIRST when pointing this at the live DB. It writes the two
+// tables, and with `formerRepos` in the config it ends by rekeying old rows in
+// `pipeline_event` and `merge_confirm` (scripts/rekey-former-repos.ts), so it
+// cannot lose usage history — but it is a long write against the database the dashboard is
 // serving, and a snapshot from before it is the difference between "undo" and
 // "restore from a week ago".
 //
@@ -82,7 +83,7 @@
 //
 // The tables carry EVENTS only. Confirming that a squash actually merged is a
 // separate step that needs the audited repos fetched on the dashboard host; it is
-// not this script's job and never writes here.
+// not this script's job.
 
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
@@ -731,7 +732,8 @@ export function snapshotRepoKeys(store: SqliteStore, hosts: string[]): RepoKeySn
  * Review 5 B2, REPORT ONLY: which rows came back under a different repo key.
  * Rebuild output depends on which checkouts exist: in P7's acceptance rebuild
  * 4 `squash-composed` rows moved from `meadow-e2e-tests-claude` to
- * `example-org/meadow-e2e-tests`. D6: nothing here re-keys or pins `row.repo`.
+ * `example-org/meadow-e2e-tests`. D6: this report re-keys and pins
+ * nothing.
  */
 export function repoKeyDriftLines(before: RepoKeySnapshot, after: RepoKeySnapshot, samples = 10): string[] {
   const moved: string[] = [];

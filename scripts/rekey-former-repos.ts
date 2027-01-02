@@ -1,13 +1,13 @@
 // Give the ledger rows of a checkout that moved to another GitHub repo their old
 // repo's key (`config.formerRepos`, docs/cross-machine.md).
 //
-//   make backup && make rekey-former-repos              # prints the plan
-//   make rekey-former-repos ARGS=--write                # applies it
+//   make rekey-former-repos                       # prints the plan
+//   make stop && make backup && make rekey-former-repos ARGS=--write && make start
 //
-// Run it with serve stopped: a serve without the entry would confirm the old
+// Write with serve stopped: a serve without the entry would confirm the old
 // commits under the checkout again, and one with it would ask GitHub for new PRs
-// with the old numbers. A pipeline backfill runs this itself, because it stores
-// the old rows it adds under the checkout path.
+// with the old numbers. A pipeline backfill with `--config` runs this itself,
+// because it stores the old rows it adds under the checkout path.
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { loadConfig, type SyncConfig } from "../src/config";

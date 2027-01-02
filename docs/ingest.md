@@ -2463,7 +2463,9 @@ rebuild is then skipped), 1 when start or smoke fails after a good rebuild, or
 130/143/129 for the signal. After the walk it prints a
 report-only **repo-key drift** line (review 5 B2): how many of the rows it
 deleted came back under a different `repo`, were not re-derived, or are new,
-with up to ten samples. It never re-keys or pins `row.repo`.
+with up to ten samples. The report never re-keys or pins `row.repo`. With
+`formerRepos` in the config, the run has by then given a moved checkout's old
+rows their old key again ([cross-machine](cross-machine.md)).
 
 **`--rebuild` deletes this walk's hosts' rows from both tables first**, so the
 walk re-derives them at the current `PIPELINE_MARKERS_VERSION`. It is the
